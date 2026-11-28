@@ -200,11 +200,15 @@ class SimCoSpeedrunSolver {
     const stockTarget = Math.max(0, Number(inventory[targetProductId]) || 0);
     const netTargetQty = Math.max(0, Number(targetQty) - stockTarget);
     const {capacity: existingCapacity, count: existingCount} = this.existingCapacityByType(buildings);
+    const productionBoost = Math.max(0, Number(config.productionBoostPct) || 0);
+    const buildingBoost = Math.max(0, Number(config.buildingSpeedBoostPct) || 0);
+    const productionSpeed = speed * (1 + productionBoost / 100);
+    const constructionSpeed = speed * (1 + buildingBoost / 100);
     const currentRootLevels = existingCapacity[String(rootProduct.producedAt)] || 0;
     const currentRootBuildings = existingCount[String(rootProduct.producedAt)] || 0;
     const occupiedSlots = this.countExistingBuildings(buildings);
     const freeSlots = Math.max(0, slots - occupiedSlots);
-    const baseRate = Math.max(0.0001, Number(rootProduct.producedPerHourRaw) || 0) * speed;
+    const baseRate = Math.max(0.0001, Number(rootProduct.producedPerHourRaw) || 0) * productionSpeed;
 
     let bestLayout = null;
     for (let addCount = 0; addCount <= freeSlots; addCount++) {
@@ -213,7 +217,8 @@ class SimCoSpeedrunSolver {
         const addedLevels = addCount * newLevel;
         const totalLevels = currentRootLevels + addedLevels;
         if (!totalLevels) continue;
-        const buildHours = addCount ? (Number(rootBuilding.buildDuration || 0) / 3600) / speed : 0;
+        const buildMult = newLevel <= 2 ? 1 : newLevel - 1;
+        const buildHours = addCount ? (Number(rootBuilding.buildDuration || 0) / 3600) * buildMult / constructionSpeed : 0;
         const prodHours = netTargetQty / (baseRate * totalLevels);
         const upgradeCu = addedLevels * Number(rootBuilding.costUnits || 0);
         const wagesCost = prodHours * totalLevels * (345 * (Number(rootBuilding.salaryModifier) || 0) * (1 + (Number(adminOverheadPct) || 0) / 100));
@@ -241,7 +246,7 @@ class SimCoSpeedrunSolver {
     const nonTradable = requirements.filter(x=>x.action==="PRODUCE");
     const materialProductionHours = nonTradable.reduce((max,x)=>{
       const p=this.productsById[x.productId], b=p&&this.buildingsByLetter[p.producedAt];
-      return Math.max(max, b && p.producedPerHourRaw ? x.shortfall/(p.producedPerHourRaw*speed*Math.max(1,existingCapacity[String(p.producedAt)]||1)) : 0);
+      return Math.max(max, b && p.producedPerHourRaw ? x.shortfall/(p.producedPerHourRaw*productionSpeed*Math.max(1,existingCapacity[String(p.producedAt)]||1)) : 0);
     },0);
 
     const demolishList = [];
@@ -272,7 +277,7 @@ class SimCoSpeedrunSolver {
     executionPlan.push({phase:"Final production",title:"Queue "+netTargetQty.toLocaleString()+" "+rootProduct.name,description:"Distribute the target quantity across "+bestLayout.totalLevels+" effective production levels. Estimated run time after construction: "+this.formatHours(bestLayout.prodHours)+"."});
     executionPlan.push({phase:"Completion",title:"Verify challenge progress",description:"Wait for the final production batches to complete, confirm the challenge counter updates, and claim the challenge reward if required."});
 
-    return {goalType,rootProduct,rootBuilding,targetQty:Number(targetQty)||0,netTargetQty,realmSpeed:speed,startingCash:cash,cuPrice,transportPrice,bestLayout,bomDecisions:directInputs,recursiveBom:requirements,executionPlan,demolishList,availableCuRefund,netCuToBuy,totalMaterialsCost,netCapex,cashDeficit,retailOptions,topRetail,retailBridgeHours,finalTotalHours,maxSlots:slots,occupiedSlots,freeSlots,materialProductionHours,productionHours:bestLayout.prodHours,buildHours:bestLayout.buildHours,warning:cashDeficit>0?"Funding shortfall is shown separately; it is not added to production completion time.":""};
+    return {goalType,rootProduct,rootBuilding,targetQty:Number(targetQty)||0,netTargetQty,realmSpeed:speed,productionBoostPct:productionBoost,buildingSpeedBoostPct:buildingBoost,startingCash:cash,cuPrice,transportPrice,bestLayout,bomDecisions:directInputs,recursiveBom:requirements,executionPlan,demolishList,availableCuRefund,netCuToBuy,totalMaterialsCost,netCapex,cashDeficit,retailOptions,topRetail,retailBridgeHours,finalTotalHours,maxSlots:slots,occupiedSlots,freeSlots,materialProductionHours,productionHours:bestLayout.prodHours,buildHours:bestLayout.buildHours,warning:cashDeficit>0?"Funding shortfall is shown separately; it is not added to production completion time.":""};
   }
 
   formatHours(hours) {
