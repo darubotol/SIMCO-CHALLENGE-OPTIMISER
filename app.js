@@ -1,9 +1,6 @@
 let encyclopediaData = null;
 let solver = null;
-let startingBuildings = new Array(
-  { kind: "P", size: 2 },
-  { kind: "G", size: 2 }
-);
+let startingBuildings = [];
 
 const BOOKMARKLET_CODE = "javascript:(()=>{const APP_URL=\"https://darubotol.github.io/SIMCO-CHALLENGE-OPTIMISER/\";const APP_ORIGIN=new URL(APP_URL).origin;const receiver=window.open(\"about:blank\",\"_blank\");if(!receiver){alert(\"SIMCOMPASS could not open a new tab. Allow pop-ups for Sim Companies and click the bookmarklet again.\");return;}let snapshot=null,ready=false,sent=false;const sendSnapshot=()=>{if(!ready||!snapshot||sent||receiver.closed)return;receiver.postMessage({type:\"SIMCO_CHALLENGE_SNAPSHOT\",snapshot},APP_ORIGIN);sent=true;};const onMessage=e=>{if(e.origin!==APP_ORIGIN||e.source!==receiver||!e.data)return;if(e.data.type===\"SIMCO_IMPORT_READY\"){ready=true;sendSnapshot();}if(e.data.type===\"SIMCO_IMPORT_ACK\"){window.removeEventListener(\"message\",onMessage);alert(\"SIMCOMPASS received your Challenge Realm snapshot.\");}};window.addEventListener(\"message\",onMessage);(async()=>{try{const get=async(path,optional=false)=>{const res=await fetch(path,{credentials:\"same-origin\"});if(!res.ok){if(optional)return null;throw new Error(path+\" returned HTTP \"+res.status);}return res.json();};const auth=await get(\"/api/v3/companies/auth-data/\");const company=auth&&auth.authCompany;if(!company||!company.companyId||!company.realmId)throw new Error(\"Could not identify the active company and realm. Open Sim Companies and select your Challenge Realm company.\");const [buildings,resources,ticker,retailInfo,challenge]=await Promise.all([get(\"/api/v2/companies/me/buildings/\"),get(\"/api/v3/resources/\"+company.companyId+\"/\"),get(\"/api/v3/market-ticker/\"+company.realmId+\"/\",true),get(\"/api/v4/\"+company.realmId+\"/resources-retail-info/\",true),get(\"/api/v1/challenges/current/\",true)]);if(!Array.isArray(buildings)||!Array.isArray(resources))throw new Error(\"The buildings or warehouse response was not an array. Check that you are logged in.\");if(!challenge)throw new Error(\"No active challenge was returned. Make sure you are inside the Challenge Realm before running this bookmarklet.\");snapshot={source:\"SIMCO_CHALLENGE_BOOKMARKLET\",syncedAt:new Date().toISOString(),realm:company.realmId,cash:company.money,adminOverhead:company.administrationOverhead||0,buildings:buildings.map(b=>{const image=String(b.image||\"\");const tier=image.match(/tier[_-]?0*(\\d+)/i);const level=Number(tier?tier[1]:(b.level||b.size||1));return{...b,kind:b.kind,size:level,level:level};}),warehouse:resources.reduce((o,x)=>{o[x.kind]=(o[x.kind]||0)+Number(x.amount||0);return o;},{}),marketPrices:(Array.isArray(ticker)?ticker:[]).reduce((o,x)=>{o[x.kind]=Number(x.price);return o;},{}),retailInfo:Array.isArray(retailInfo)?retailInfo:[],challenge:challenge};receiver.location.href=APP_URL+\"#bookmark-import\";sendSnapshot();setTimeout(()=>{if(!sent&&!receiver.closed){alert(\"The snapshot was collected, but SIMCOMPASS did not complete the handoff. Keep both tabs open and try again.\");}},12000);}catch(err){try{receiver.close();}catch(_){}window.removeEventListener(\"message\",onMessage);alert(\"SIMCOMPASS sync failed: \"+err.message);}})();})();";
 
@@ -45,7 +42,16 @@ function initAppWithEncyclopedia(data) {
   populateProductDropdown();
   if (importedSnapshot) applySnapshotToSolver(importedSnapshot);
   renderMarketEditor();
-  runOptimization(importedWarehouse);
+  if (importedSnapshot) {
+    runOptimization(importedWarehouse);
+  } else {
+    document.getElementById("kpiTotalTime").textContent = "Awaiting sync";
+    document.getElementById("kpiTotalCost").textContent = "—";
+    document.getElementById("kpiRetailEngine").textContent = "Awaiting company data";
+    document.getElementById("kpiBottleneck").textContent = "Not analysed";
+    document.getElementById("kpiCashStatus").textContent = "Company cash has not been imported";
+    document.getElementById("tab-timeline").innerHTML = '<div class="p-5 rounded-2xl bg-slate-900/70 border border-slate-800"><h3 class="text-sm font-bold text-white mb-2">Your execution plan will appear here</h3><p class="text-xs text-slate-400">Import your Challenge Realm snapshot or enter your actual company details, then calculate the route.</p></div>';
+  }
 }
 
 function populateProductDropdown() {
@@ -225,10 +231,10 @@ function setupEventListeners() {
     document.getElementById("targetCashGroup").classList.add("hidden");
     document.getElementById("targetProductSelect").value = "57";
     document.getElementById("targetQtyInput").value = "750";
-    document.getElementById("startingCashInput").value = "500000";
+    document.getElementById("startingCashInput").value = "";
     document.getElementById("realmSpeedSelect").value = "2";
     document.getElementById("maxSlotsInput").value = "14";
-    startingBuildings = new Array({ kind: "P", size: 2 }, { kind: "G", size: 2 });
+    startingBuildings = [];
     renderStartingBuildings();
     runOptimization();
   });
@@ -335,7 +341,10 @@ function updateKPIs(res) {
   document.getElementById("kpiTotalCost").textContent = formatMoney(res.netCapex);
 
   const cashStatusEl = document.getElementById("kpiCashStatus");
-  if (res.cashDeficit > 0) {
+  if (!document.getElementById("startingCashInput").value.trim()) {
+    cashStatusEl.textContent = "Cash not imported — estimate assumes zero available cash";
+    cashStatusEl.className = "mt-1 text-xs text-amber-400 font-semibold";
+  } else if (res.cashDeficit > 0) {
     cashStatusEl.textContent = `Deficit: ${formatMoney(res.cashDeficit)} (Retail Bridge Active)`;
     cashStatusEl.className = "mt-1 text-xs text-amber-400 font-semibold";
   } else {
