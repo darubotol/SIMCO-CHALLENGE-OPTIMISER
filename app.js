@@ -319,6 +319,16 @@ function formatMoney(num) {
   return "$" + Math.round(num).toLocaleString("en-US");
 }
 
+function readBoostPercentages() {
+  const raw = (document.getElementById("archiveBoostsInput")?.value || "") + "\n" + (document.getElementById("archiveModifiersInput")?.value || "");
+  const production = raw.match(/(?:production|prod(?:uction)?\s*speed)[^\n]*?(\d+(?:\.\d+)?)\s*%/i);
+  const building = raw.match(/(?:construction|building|build)[^\n]*?(\d+(?:\.\d+)?)\s*%/i);
+  return {
+    productionBoostPct: production ? Number(production[1]) : 0,
+    buildingSpeedBoostPct: building ? Number(building[1]) : 0
+  };
+}
+
 function runOptimization(warehouse = importedWarehouse) {
   if (!solver) return;
   const result = solver.solve({
@@ -331,7 +341,7 @@ function runOptimization(warehouse = importedWarehouse) {
     maxSlots: Number(document.getElementById("maxSlotsInput").value),
     adminOverheadPct: Number(document.getElementById("adminOverheadInput").value),
     existingBuildings: startingBuildings,
-    warehouse: warehouse || importedWarehouse || {}
+    warehouse: warehouse || importedWarehouse || {},\n    ...readBoostPercentages()
   });
   updateKPIs(result);
   renderTimelineTab(result);
