@@ -3,247 +3,296 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SimCo Challenge Speedrun Optimizer</title>
-  <script src="https://tailwindcss.com"></script>
-  <link rel="preconnect" href="https://googleapis.com">
-  <link href="https://googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+  <meta name="theme-color" content="#080e18" />
+  <title>SIMCO Challenge Lab — Challenge Realm Optimiser</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
   <script>
     tailwind.config = {
       darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'sans-serif'],
-            mono: ['JetBrains Mono', 'monospace'],
-          },
-          colors: {
-            slate: { 850: '#151e2e', 900: '#0b1120', 950: '#060a14' }
-          }
-        }
-      }
-    }
+      theme: { extend: {
+        fontFamily: { sans: ['DM Sans','sans-serif'], display: ['Manrope','sans-serif'], mono: ['JetBrains Mono','monospace'] },
+        colors: { slate: { 850: '#172235', 900: '#0d1625', 950: '#080e18' } }
+      }}
+    };
   </script>
   <style>
-    body { background-color: #060a14; color: #e2e8f0; }
-    .glass-card {
-      background: linear-gradient(145deg, rgba(21, 30, 46, 0.9), rgba(11, 17, 32, 0.95));
-      border: 1px solid rgba(56, 189, 248, 0.15);
-      box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.7);
+    :root {
+      color-scheme: dark;
+      --bg:#080e18; --panel:#111c2c; --panel2:#162338; --edge:rgba(165,190,220,.13);
+      --text:#eff5ff; --muted:#8c9db5; --mint:#79e9c8; --teal:#36b99d; --blue:#91aaff;
+      --violet:#b89aff; --amber:#f1bd78; --rose:#ff8799;
     }
-    .glow-cyan { box-shadow: 0 0 25px rgba(14, 165, 233, 0.25); }
-    ::-webkit-scrollbar { width: 8px; height: 8px; }
-    ::-webkit-scrollbar-track { background: #0b1120; }
-    ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 4px; }
-    ::-webkit-scrollbar-thumb:hover { background: #334155; }
+    * { box-sizing:border-box; }
+    html { scroll-behavior:smooth; }
+    body { margin:0; min-height:100vh; background:radial-gradient(ellipse at 75% -10%,rgba(64,91,146,.22),transparent 40%),var(--bg); color:var(--text); font-family:'DM Sans',sans-serif; }
+    button,input,select,textarea { font:inherit; }
+    button { cursor:pointer; }
+    .app-shell { min-height:100vh; }
+    .topbar { position:sticky; top:0; z-index:40; border-bottom:1px solid var(--edge); background:rgba(8,14,24,.88); backdrop-filter:blur(18px); }
+    .topbar-inner { max-width:1540px; height:76px; padding:0 30px; margin:auto; display:flex; justify-content:space-between; align-items:center; gap:20px; }
+    .brand { display:flex; align-items:center; gap:12px; min-width:0; }
+    .brand-mark { width:42px; height:42px; border-radius:14px; display:grid; place-items:center; color:#06241e; font:800 17px Manrope; background:linear-gradient(145deg,#b8ffe9,#3dc29f); box-shadow:0 8px 28px rgba(78,218,184,.19); }
+    .brand-title { font:800 15px Manrope; letter-spacing:.7px; white-space:nowrap; }
+    .brand-title span { color:var(--mint); }
+    .brand-sub { display:block; font:700 8px 'DM Sans'; color:#71829b; letter-spacing:2.2px; margin-top:2px; }
+    .top-actions { display:flex; align-items:center; gap:10px; }
+    .realm-chip { display:inline-flex; align-items:center; gap:8px; padding:8px 11px; border:1px solid rgba(94,204,169,.25); background:rgba(36,100,82,.17); border-radius:9px; color:#a7d9ca; font:700 9px 'JetBrains Mono'; letter-spacing:.7px; }
+    .live-dot { display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--mint); box-shadow:0 0 12px var(--mint); }
+    .main-wrap { max-width:1540px; margin:auto; padding:27px 30px 45px; }
+    .hero { position:relative; overflow:hidden; min-height:190px; padding:28px 30px; border:1px solid rgba(112,190,173,.23); border-radius:20px; background:radial-gradient(ellipse at 80% 24%,rgba(85,225,185,.15),transparent 32%),linear-gradient(115deg,#142d35 0%,#17243b 60%,#25213d 100%); box-shadow:0 20px 60px rgba(0,0,0,.2); display:flex; align-items:center; justify-content:space-between; gap:20px; }
+    .hero:after { content:""; position:absolute; width:300px; height:300px; right:10%; top:-175px; border:1px solid rgba(153,244,211,.12); border-radius:50%; box-shadow:0 0 0 34px rgba(153,244,211,.025),0 0 0 72px rgba(153,244,211,.018); pointer-events:none; }
+    .hero-copy { position:relative; z-index:1; max-width:790px; }
+    .eyebrow { color:#8fa6bc; font:700 9px 'JetBrains Mono'; letter-spacing:1.6px; text-transform:uppercase; }
+    .hero h1 { margin:10px 0 8px; font:800 clamp(29px,3.2vw,43px)/1.12 Manrope; letter-spacing:-1.7px; }
+    .hero h1 em { color:var(--mint); font-style:normal; }
+    .hero p { max-width:650px; margin:0; color:#a8bacd; font-size:12px; line-height:1.65; }
+    .hero-side { z-index:1; text-align:right; min-width:205px; }
+    .hero-side .big { font:800 35px Manrope; color:var(--mint); letter-spacing:-1.5px; }
+    .hero-side small { display:block; color:#9bb5b5; font:700 8px 'JetBrains Mono'; letter-spacing:1.4px; }
+    .hero-line { height:6px; width:190px; border-radius:9px; margin:12px 0 6px auto; background:#344856; overflow:hidden; }
+    .hero-line span { display:block; width:93.33%; height:100%; border-radius:9px; background:linear-gradient(90deg,#3cba9c,#a4f5d8); }
+    .kpi-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:13px; margin:15px 0 18px; }
+    .glass-card { min-width:0; background:linear-gradient(145deg,rgba(22,34,53,.96),rgba(14,23,37,.98)); border:1px solid var(--edge); border-radius:15px; box-shadow:0 9px 30px rgba(0,0,0,.14); }
+    .kpi { padding:16px 17px; min-height:116px; position:relative; overflow:hidden; }
+    .kpi:after { content:""; position:absolute; width:100px; height:100px; right:-55px; bottom:-63px; border:1px solid rgba(129,193,211,.08); border-radius:50%; box-shadow:0 0 0 14px rgba(129,193,211,.025); }
+    .kpi-label { color:#90a0b8; display:flex; justify-content:space-between; align-items:center; gap:8px; font:700 8px 'JetBrains Mono'; letter-spacing:1px; text-transform:uppercase; }
+    .kpi-icon { width:28px; height:28px; border-radius:9px; display:grid; place-items:center; background:#203b42; color:var(--mint); font-size:13px; }
+    .kpi-value { margin-top:9px; color:#f0f5ff; font:800 25px Manrope; letter-spacing:-.8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .kpi-foot { color:#8294ad; margin-top:2px; font-size:9px; }
+    .kpi-foot.mint { color:var(--mint); }
+    .workspace { display:grid; grid-template-columns:minmax(310px,390px) minmax(0,1fr); gap:16px; align-items:stretch; }
+    .config-card,.results-card { padding:19px; }
+    .card-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; padding-bottom:14px; margin-bottom:15px; border-bottom:1px solid var(--edge); }
+    .card-head h2 { margin:4px 0 0; font:750 17px Manrope; letter-spacing:-.35px; }
+    .card-head p { margin:5px 0 0; font-size:10px; color:var(--muted); line-height:1.55; }
+    .section-label { color:#71849f; font:700 8px 'JetBrains Mono'; letter-spacing:1.2px; text-transform:uppercase; }
+    .field { min-width:0; }
+    .field label { display:block; margin:0 0 6px; color:#adbbcf; font-size:9px; font-weight:700; }
+    .field input,.field select,.field textarea { width:100%; min-width:0; border:1px solid #2d3e56; border-radius:9px; padding:10px 11px; color:#eef4ff; background:#0c1523; outline:none; font-size:11px; }
+    .field input:focus,.field select:focus,.field textarea:focus { border-color:#59c9aa; box-shadow:0 0 0 3px rgba(89,201,170,.09); }
+    .field input::placeholder,.field textarea::placeholder { color:#61738d; }
+    .field-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+    .field.full { grid-column:1/-1; }
+    .inline-help { color:#778aa4; font-size:8px; line-height:1.5; margin-top:5px; }
+    .primary-btn { border:0; border-radius:10px; padding:12px 15px; color:#06241e; background:linear-gradient(120deg,#a7f4db,#4ac4a3); box-shadow:0 8px 22px rgba(57,190,157,.17); font-size:10px; font-weight:800; letter-spacing:.2px; transition:.16s; }
+    .primary-btn:hover { filter:brightness(1.06); transform:translateY(-1px); }
+    .soft-btn { border:1px solid #354760; border-radius:9px; padding:8px 10px; background:#1a2940; color:#c5d3e6; font-size:9px; font-weight:700; transition:.16s; }
+    .soft-btn:hover { border-color:#5b8f88; color:#e8fff6; }
+    .link-btn { padding:0; border:0; background:none; color:#8ddfc9; font-size:9px; font-weight:700; text-decoration:underline; text-underline-offset:3px; }
+    .divider { height:1px; background:var(--edge); margin:16px 0; }
+    .building-header { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+    .mini-note { color:#74869e; font-size:8px; line-height:1.5; }
+    #startingBuildingsList { display:grid; gap:7px; max-height:190px; overflow:auto; padding-right:2px; }
+    #startingBuildingsList > div { min-height:38px; }
+    #startingBuildingsList select { color:#dce7f5; }
+    .results-header { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:14px; }
+    .results-header h2 { margin:4px 0 0; font:750 17px Manrope; }
+    .results-header p { margin:5px 0 0; color:var(--muted); font-size:10px; }
+    .result-tabs { display:flex; gap:5px; flex-wrap:wrap; border-bottom:1px solid var(--edge); padding-bottom:10px; margin-bottom:15px; }
+    .tab-btn { border:1px solid transparent; padding:8px 10px; border-radius:8px; background:transparent; color:#8799b2; font-size:8px; font-weight:800; letter-spacing:.45px; text-transform:uppercase; transition:.15s; }
+    .tab-btn:hover { color:#e9f4ff; background:#1a2940; }
+    .tab-btn.active { color:#aaf3db; border-color:rgba(100,211,179,.27); background:linear-gradient(120deg,rgba(48,132,108,.22),rgba(36,65,91,.25)); }
+    .tab-panel { min-height:345px; max-height:580px; overflow:auto; padding-right:3px; scrollbar-color:#354861 transparent; scrollbar-width:thin; }
+    .lower-grid { display:grid; grid-template-columns:1.2fr .8fr; gap:14px; margin-top:16px; }
+    .lower-card { padding:17px; }
+    .lower-card h3 { margin:5px 0 6px; font:700 13px Manrope; }
+    .lower-card p { color:var(--muted); font-size:9px; line-height:1.6; margin:0; }
+    .check-row { display:flex; align-items:flex-start; gap:9px; margin-top:11px; color:#becbdd; font-size:9px; line-height:1.5; }
+    .check-row i { color:var(--mint); font-style:normal; font-weight:800; }
+    .modal-shell { border:1px solid rgba(94,170,190,.3); background:linear-gradient(145deg,#142137,#0d1728); box-shadow:0 30px 90px rgba(0,0,0,.55); }
+    .modal-step { display:flex; align-items:flex-start; gap:9px; padding:10px; border:1px solid var(--edge); border-radius:9px; background:rgba(5,12,22,.35); }
+    .modal-step b { display:block; font-size:9px; color:#e7effa; }
+    .modal-step small { display:block; color:#8fa0b7; font-size:8px; line-height:1.5; margin-top:2px; }
+    .step-num { width:22px; height:22px; display:grid; place-items:center; flex:none; border-radius:7px; background:#26443f; color:#a4f1d9; font:700 9px 'JetBrains Mono'; }
+    @media(max-width:1050px){ .main-wrap{padding:22px 18px 35px}.topbar-inner{padding:0 18px}.workspace{grid-template-columns:minmax(290px,350px) minmax(0,1fr)}.kpi-grid{gap:9px}.kpi{padding:13px}.kpi-value{font-size:21px}.hero{padding:24px}.tab-btn{padding:7px 8px} }
+    @media(max-width:780px){ .topbar-inner{height:auto;min-height:68px;padding:12px 14px;align-items:flex-start}.top-actions{justify-content:flex-end;flex-wrap:wrap}.realm-chip{display:none}.main-wrap{padding:16px 12px 28px}.hero{padding:21px;min-height:165px}.hero-side{min-width:145px}.hero-side .big{font-size:28px}.hero-line{width:135px}.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.workspace{grid-template-columns:1fr}.tab-panel{max-height:440px}.lower-grid{grid-template-columns:1fr} }
+    @media(max-width:520px){ .brand-sub{display:none}.brand-mark{width:36px;height:36px}.brand-title{font-size:12px}.topbar-inner{gap:7px}.top-actions{gap:5px}.top-actions #dbStatusBadge{display:none!important}.top-actions button{font-size:9px;padding:8px}.hero-side{display:none}.hero h1{font-size:30px}.hero{padding:19px}.field-grid{grid-template-columns:1fr}.field.full{grid-column:auto}.config-card,.results-card{padding:14px}.results-header{flex-direction:column}.tab-btn{font-size:7px} }
   </style>
 </head>
-<body class="min-h-screen antialiased selection:bg-sky-500 selection:text-white">
-  <header class="sticky top-0 z-40 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
-          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
-          </svg>
-        </div>
-        <div>
-          <h1 class="text-lg font-extrabold tracking-tight text-white flex items-center gap-2">
-            SIMCO <span class="text-sky-400">SPEEDRUN</span>
-            <span class="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-400 border border-sky-500/30">Challenge Realm v2</span>
-          </h1>
-          <p class="text-xs text-slate-400">Automated Critical-Path & Retail Cash-Flow Solver</p>
-        </div>
+<body class="antialiased">
+<div class="app-shell">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark">SC<span style="font-size:8px">↗</span></div>
+        <div><div class="brand-title">SIMCO <span>CHALLENGE LAB</span></div><small class="brand-sub">STRATEGY · PRODUCTION · SPEEDRUN</small></div>
       </div>
-      <div class="flex items-center gap-3">
-        <span id="dbStatusBadge" class="hidden sm:inline-flex items-center gap-1.5 text-xs font-mono px-3 py-1.5 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/30">
-          <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-          Loading Encyclopedia...
+      <div class="top-actions">
+        <span class="realm-chip"><i class="live-dot"></i> CHALLENGE REALM WORKSPACE</span>
+        <span id="dbStatusBadge" class="hidden sm:inline-flex items-center gap-1.5 text-xs font-mono px-3 py-2 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/30">
+          <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span> Loading game database…
         </span>
-        <button id="openSyncModalBtn" class="px-4 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white text-sm font-semibold shadow-lg shadow-sky-500/25 transition flex items-center gap-2 cursor-pointer">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
-          </svg>
-          1-Click Live Game Sync
+        <button id="openSyncModalBtn" class="primary-btn flex items-center gap-2">
+          <span aria-hidden="true">↻</span> Import live snapshot
         </button>
       </div>
     </div>
   </header>
 
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-      <div class="glass-card rounded-2xl p-5 glow-cyan">
-        <div class="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase tracking-wider">
-          <span>Optimal Completion Time</span>
-          <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+  <main class="main-wrap">
+    <section class="hero">
+      <div class="hero-copy">
+        <div class="eyebrow" style="color:#9dd3c6">YOUR CHALLENGE CONTROL ROOM <span style="opacity:.5;margin:0 7px">/</span> STRATEGY WORKSPACE</div>
+        <h1>Build the plan.<br><em>Beat the clock.</em></h1>
+        <p>Calculate a smarter route through production, procurement and retail. Start with your actual company position, compare the trade-offs, and keep the critical path visible.</p>
+        <div class="flex flex-wrap items-center gap-2 mt-4">
+          <span class="text-[8px] font-mono tracking-wider px-2.5 py-1.5 rounded-full border border-emerald-300/20 bg-emerald-300/10 text-emerald-200">CHALLENGE REALM ONLY</span>
+          <span class="text-[8px] font-mono tracking-wider px-2.5 py-1.5 rounded-full border border-slate-400/20 bg-slate-300/5 text-slate-300">OPTIMISATION ENGINE</span>
         </div>
-        <div id="kpiTotalTime" class="mt-2 text-3xl font-extrabold font-mono text-white">--h --m</div>
-        <div id="kpiSpeedFactor" class="mt-1 text-xs text-sky-400">Challenge Speed: 2.0x Active</div>
       </div>
-
-      <div class="glass-card rounded-2xl p-5">
-        <div class="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase tracking-wider">
-          <span>Total Capital Required</span>
-          <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></svg>
-        </div>
-        <div id="kpiTotalCost" class="mt-2 text-3xl font-extrabold font-mono text-emerald-400">$0</div>
-        <div id="kpiCashStatus" class="mt-1 text-xs text-slate-400">Starting Cash: $500,000</div>
-      </div>
-
-      <div class="glass-card rounded-2xl p-5">
-        <div class="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase tracking-wider">
-          <span>Retail Cash Engine</span>
-          <svg class="w-4 h-4 text-purple-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
-        </div>
-        <div id="kpiRetailEngine" class="mt-2 text-xl font-bold text-white truncate">Not Needed</div>
-        <div id="kpiRetailRate" class="mt-1 text-xs text-purple-400 font-mono">+$0 / hr net profit</div>
-            </div>
-
-      <div class="glass-card rounded-2xl p-5">
-        <div class="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase tracking-wider">
-          <span>Bottleneck / Critical Path</span>
-          <svg class="w-4 h-4 text-rose-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
-        </div>
-        <div id="kpiBottleneck" class="mt-2 text-xl font-bold text-rose-400 truncate">--</div>
-        <div id="kpiSlotsUsed" class="mt-1 text-xs text-slate-400">Map Slots Used: 0 / 14</div>
+      <div class="hero-side">
+        <div class="big">2.0×</div>
+        <small>CHALLENGE SPEED PROFILE</small>
+        <div class="hero-line"><span></span></div>
+        <small>FASTER PRODUCTION WINDOW</small>
       </div>
     </section>
 
-    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      <div class="lg:col-span-4 glass-card rounded-2xl p-6 space-y-5">
-        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-          <h2 class="text-base font-bold text-white">Challenge Parameters</h2>
-          <button id="loadPreset750Btn" class="text-xs font-medium text-sky-400 hover:text-sky-300 underline cursor-pointer">
-            Reset to 750 Trucks Preset
-          </button>
+    <section class="kpi-grid" aria-label="Optimisation results">
+      <article class="glass-card kpi">
+        <div class="kpi-label"><span>Optimal completion time</span><span class="kpi-icon">◷</span></div>
+        <div id="kpiTotalTime" class="kpi-value">--h --m</div>
+        <div id="kpiSpeedFactor" class="kpi-foot mint">Challenge speed: 2.0× active</div>
+      </article>
+      <article class="glass-card kpi">
+        <div class="kpi-label"><span>Total capital required</span><span class="kpi-icon" style="color:#8be5b9;background:#1d382f">₵</span></div>
+        <div id="kpiTotalCost" class="kpi-value" style="color:#8be5b9">$0</div>
+        <div id="kpiCashStatus" class="kpi-foot">Starting cash: $500,000</div>
+      </article>
+      <article class="glass-card kpi">
+        <div class="kpi-label"><span>Retail cash engine</span><span class="kpi-icon" style="color:#c5a5ff;background:#302844">↗</span></div>
+        <div id="kpiRetailEngine" class="kpi-value" style="font-size:18px">Not needed</div>
+        <div id="kpiRetailRate" class="kpi-foot" style="color:#c5a5ff">+$0 / hr net profit</div>
+      </article>
+      <article class="glass-card kpi">
+        <div class="kpi-label"><span>Bottleneck / critical path</span><span class="kpi-icon" style="color:#ff9aab;background:#402833">!</span></div>
+        <div id="kpiBottleneck" class="kpi-value" style="font-size:18px;color:#ff9aab">Awaiting analysis</div>
+        <div id="kpiSlotsUsed" class="kpi-foot">Map slots used: 0 / 14</div>
+      </article>
+    </section>
+
+    <section class="workspace">
+      <aside class="glass-card config-card">
+        <div class="card-head">
+          <div><div class="section-label">01 / Mission inputs</div><h2>Challenge setup</h2><p>Set the objective and the company constraints for this run.</p></div>
+          <span class="text-[8px] font-mono px-2 py-1 rounded-md bg-sky-400/10 text-sky-300 border border-sky-400/20">CONFIG</span>
         </div>
 
-        <div>
-          <label class="block text-xs font-semibold uppercase text-slate-400 mb-1.5">Challenge Objective Type</label>
-          <select id="goalTypeSelect" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500">
-            <option value="produce">Produce / Deliver Target Resource</option>
-            <option value="cash">Reach Target Cash Balance ($)</option>
-            <option value="cv">Reach Company Value Target ($)</option>
-          </select>
-        </div>
-
-        <div id="targetProductGroup" class="grid grid-cols-3 gap-3">
-          <div class="col-span-2">
-            <label class="block text-xs font-semibold uppercase text-slate-400 mb-1.5">Target Product</label>
-            <select id="targetProductSelect" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500"></select>
-          </div>
-          <div>
-            <label class="block text-xs font-semibold uppercase text-slate-400 mb-1.5">Quantity</label>
-            <input id="targetQtyInput" type="number" value="750" min="1" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-sky-500" />
-          </div>
-        </div>
-
-        <div id="targetCashGroup" class="hidden">
-          <label class="block text-xs font-semibold uppercase text-slate-400 mb-1.5">Target Amount ($)</label>
-          <input id="targetCashInput" type="number" value="2000000" step="50000" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-sky-500" />
-        </div>
-
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-semibold uppercase text-slate-400 mb-1.5">Starting Cash ($)</label>
-            <input id="startingCashInput" type="number" value="500000" step="10000" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm font-mono text-emerald-400 focus:outline-none focus:border-sky-500" />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold uppercase text-slate-400 mb-1.5">Realm Speed</label>
-            <select id="realmSpeedSelect" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-sky-500">
-              <option value="2" selected>2.0x (Challenge)</option>
-              <option value="1">1.0x (Standard)</option>
-              <option value="3">3.0x (Turbo)</option>
+        <div class="space-y-4">
+          <div class="field">
+            <label for="goalTypeSelect">Challenge objective</label>
+            <select id="goalTypeSelect">
+              <option value="produce">Produce / deliver target resource</option>
+              <option value="cash">Reach target cash balance</option>
+              <option value="cv">Reach company value target</option>
             </select>
           </div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-semibold uppercase text-slate-400 mb-1.5">Max Map Slots</label>
-            <input id="maxSlotsInput" type="number" value="14" min="4" max="20" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-sky-500" />
+          <div id="targetProductGroup" class="grid grid-cols-3 gap-3">
+            <div class="col-span-2 field"><label for="targetProductSelect">Target product</label><select id="targetProductSelect"><option value="57">Truck (#57)</option></select></div>
+            <div class="field"><label for="targetQtyInput">Quantity</label><input id="targetQtyInput" type="number" value="750" min="1"></div>
           </div>
-          <div>
-            <label class="block text-xs font-semibold uppercase text-slate-400 mb-1.5">Admin Overhead (%)</label>
-            <input id="adminOverheadInput" type="number" value="0" min="0" max="200" step="1" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-sky-500" />
+          <div id="targetCashGroup" class="hidden field">
+            <label for="targetCashInput">Target amount ($)</label><input id="targetCashInput" type="number" value="2000000" step="50000">
           </div>
-        </div>
 
-        <div>
-          <div class="flex items-center justify-between mb-1.5">
-            <label class="text-xs font-semibold uppercase text-slate-400">Existing Map Buildings</label>
-            <button id="addStartBuildingBtn" class="text-xs text-sky-400 hover:text-sky-300 font-semibold cursor-pointer">+ Add Building</button>
+          <div class="field-grid">
+            <div class="field"><label for="startingCashInput">Starting cash ($)</label><input id="startingCashInput" type="number" value="500000" step="10000"><div class="inline-help">Editable scenario input. Replace with imported cash.</div></div>
+            <div class="field"><label for="realmSpeedSelect">Realm speed</label><select id="realmSpeedSelect"><option value="2" selected>2.0× Challenge</option><option value="1">1.0× Standard</option><option value="3">3.0× Turbo</option></select></div>
+            <div class="field"><label for="maxSlotsInput">Maximum map slots</label><input id="maxSlotsInput" type="number" value="14" min="4" max="20"></div>
+            <div class="field"><label for="adminOverheadInput">Admin overhead (%)</label><input id="adminOverheadInput" type="number" value="0" min="0" max="200" step="1"></div>
           </div>
-          <div id="startingBuildingsList" class="space-y-2 max-h-40 overflow-y-auto pr-1"></div>
-        </div>
 
-        <button id="runOptimizerBtn" class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-bold text-sm shadow-lg shadow-emerald-500/20 transition cursor-pointer">
-          Calculate Fastest Speedrun Path
-        </button>
-      </div>
-
-      <div class="lg:col-span-8 glass-card rounded-2xl p-6 flex flex-col">
-        <div class="flex flex-wrap gap-2 border-b border-slate-800 pb-4 mb-6">
-          <button data-tab="timeline" class="tab-btn active px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-sky-500/20 text-sky-400 border border-sky-500/40 cursor-pointer">
-            1. Step-by-Step Execution
+          <div class="divider"></div>
+          <div class="building-header">
+            <div><div class="section-label">02 / Starting company</div><div class="text-xs font-bold text-slate-200 mt-1">Existing buildings</div></div>
+            <button id="addStartBuildingBtn" class="link-btn">＋ Add building</button>
+          </div>
+          <div id="startingBuildingsList">
+            <div class="text-xs text-slate-400 bg-slate-900/70 border border-slate-700/60 rounded-xl p-3">Loading building options…</div>
+          </div>
+          <p class="mini-note">Buildings are used as available capacity by the current solver. Verify their type and level before calculating a route.</p>
+          <button id="runOptimizerBtn" class="primary-btn w-full mt-1 py-3.5 text-xs">
+            <span class="mr-2">✦</span> Calculate fastest strategy
+            <span class="float-right">↗</span>
           </button>
-          <button data-tab="bom" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-slate-900 text-slate-400 hover:text-white border border-slate-800 cursor-pointer">
-            2. Make vs. Buy Tree
-          </button>
-          <button data-tab="retail" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-slate-900 text-slate-400 hover:text-white border border-slate-800 cursor-pointer">
-            3. Retail Velocity Solver
-          </button>
-          <button data-tab="market" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-slate-900 text-slate-400 hover:text-white border border-slate-800 cursor-pointer">
-            4. NPC Market Prices
-          </button>
+          <button id="loadPreset750Btn" class="soft-btn w-full">↺ Reset to 750-truck preset</button>
         </div>
-        <div id="tab-timeline" class="tab-panel space-y-4 flex-1 overflow-y-auto"></div>
-        <div id="tab-bom" class="tab-panel hidden space-y-4 flex-1 overflow-y-auto"></div>
-        <div id="tab-retail" class="tab-panel hidden space-y-4 flex-1 overflow-y-auto"></div>
-        <div id="tab-market" class="tab-panel hidden space-y-4 flex-1 overflow-y-auto"></div>
-      </div>
+      </aside>
+
+      <section class="glass-card results-card">
+        <div class="results-header">
+          <div><div class="section-label">03 / Decision workspace</div><h2>Strategy & execution</h2><p>Review the recommended route, material choices and cash-generation options.</p></div>
+          <span class="text-[8px] font-mono border border-emerald-300/20 bg-emerald-300/5 text-emerald-200 rounded-full px-2.5 py-1.5 whitespace-nowrap">LIVE CALCULATION VIEW</span>
+        </div>
+        <nav class="result-tabs" aria-label="Strategy result views">
+          <button data-tab="timeline" class="tab-btn active">Execution plan</button>
+          <button data-tab="bom" class="tab-btn">Make vs buy</button>
+          <button data-tab="retail" class="tab-btn">Retail cash engine</button>
+          <button data-tab="market" class="tab-btn">NPC market prices</button>
+        </nav>
+        <div id="tab-timeline" class="tab-panel space-y-4"></div>
+        <div id="tab-bom" class="tab-panel hidden space-y-4"></div>
+        <div id="tab-retail" class="tab-panel hidden space-y-4"></div>
+        <div id="tab-market" class="tab-panel hidden space-y-4"></div>
+      </section>
     </section>
+
+    <section class="lower-grid">
+      <article class="glass-card lower-card">
+        <div class="section-label">OPTIMISATION PRINCIPLES</div><h3>Make the next move count.</h3>
+        <p>The solver compares production capacity, estimated material costs and retail cash generation. Treat missing or estimated game data as assumptions until verified against your active Challenge Realm.</p>
+        <div class="check-row"><i>✓</i><span>Use current building and warehouse data as inputs.</span></div>
+        <div class="check-row"><i>✓</i><span>Compare procurement time against in-house production time.</span></div>
+        <div class="check-row"><i>✓</i><span>Show the critical path and any cash-flow bridge required.</span></div>
+      </article>
+      <article class="glass-card lower-card">
+        <div class="section-label">DATA CONNECTION</div><h3>Bring in your actual game state.</h3>
+        <p>Use the current snapshot-import flow to bring cash, buildings, warehouse quantities and market information into this workspace. This version uses a browser-console capture script and clipboard JSON import.</p>
+        <button id="openSyncModalBtn" class="soft-btn mt-4">↻ Open snapshot import</button>
+      </article>
+    </section>
+    <footer class="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800/70 pt-4 text-[8px] font-mono tracking-wider text-slate-600">
+      <span>SIMCO CHALLENGE LAB · INDEPENDENT COMMUNITY TOOL</span>
+      <span>CHALLENGE REALM WORKSPACE · VERIFY ESTIMATES IN GAME</span>
+    </footer>
   </main>
+</div>
 
-  <div id="syncModal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="glass-card max-w-2xl w-full rounded-2xl p-6 space-y-5 border border-sky-500/40">
-      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-        <h3 class="text-lg font-bold text-white flex items-center gap-2">
-          <span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>
-          1-Click Live Challenge Realm Sync
-        </h3>
-        <button id="closeSyncModalBtn" class="text-slate-400 hover:text-white text-xl font-bold cursor-pointer">&times;</button>
-      </div>
-
-      <p class="text-sm text-slate-300 leading-relaxed">
-        No login or password needed. Copy this safe snippet, paste it into your browser console (<kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-xs font-mono">Ctrl+Shift+J</kbd>) while inside the Sim Companies Challenge Realm, and paste the copied snapshot below:
-      </p>
-
-      <div class="relative">
-        <textarea id="syncSnippetBox" readonly rows="5" class="w-full rounded-xl bg-slate-950 border border-slate-800 p-3 text-xs font-mono text-sky-300 focus:outline-none"></textarea>
-        <button id="copySnippetBtn" class="absolute top-2.5 right-2.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer">
-          Copy Code
-        </button>
-      </div>
-
-      <div>
-        <label class="block text-xs font-semibold uppercase text-slate-400 mb-1.5">Paste Live Snapshot JSON Here</label>
-        <textarea id="pasteSnapshotInput" rows="4" placeholder='Paste the JSON copied to your clipboard from Sim Companies...' class="w-full rounded-xl bg-slate-900 border border-slate-700 p-3 text-xs font-mono text-emerald-300 focus:outline-none focus:border-emerald-500"></textarea>
-      </div>
-
-      <div class="flex justify-end gap-3">
-        <button id="importSnapshotBtn" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold cursor-pointer">
-          Load Live State & Optimize
-        </button>
-      </div>
+<div id="syncModal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+  <div class="modal-shell max-w-2xl w-full rounded-2xl p-5 sm:p-6 space-y-4">
+    <div class="flex items-start justify-between gap-4 border-b border-slate-700/70 pb-4">
+      <div><div class="section-label">GAME DATA / SNAPSHOT IMPORT</div><h3 class="text-lg font-bold text-white mt-1">Import Challenge Realm state</h3><p class="text-xs text-slate-400 mt-1">This repository currently uses a console capture script, not a bookmarklet.</p></div>
+      <button id="closeSyncModalBtn" class="w-8 h-8 rounded-lg border border-slate-600 bg-slate-800 text-slate-300 hover:text-white text-xl">&times;</button>
+    </div>
+    <div class="grid sm:grid-cols-3 gap-2">
+      <div class="modal-step"><span class="step-num">1</span><div><b>Open Challenge Realm</b><small>Switch to the correct company in Sim Companies first.</small></div></div>
+      <div class="modal-step"><span class="step-num">2</span><div><b>Run the capture script</b><small>Copy the snippet, paste into the game's browser console and press Enter.</small></div></div>
+      <div class="modal-step"><span class="step-num">3</span><div><b>Import the JSON</b><small>The script copies a snapshot. Paste it below and load the state.</small></div></div>
+    </div>
+    <div class="relative">
+      <div class="flex justify-between items-center mb-2"><label class="text-[9px] font-bold tracking-wider text-slate-300 uppercase">Capture script</label><button id="copySnippetBtn" class="soft-btn">Copy capture code</button></div>
+      <textarea id="syncSnippetBox" readonly rows="6" class="w-full rounded-xl bg-slate-950 border border-slate-700 p-3 text-[10px] leading-relaxed font-mono text-emerald-200 focus:outline-none"></textarea>
+    </div>
+    <div>
+      <label for="pasteSnapshotInput" class="block text-[9px] font-bold tracking-wider text-slate-300 uppercase mb-2">Paste captured snapshot JSON</label>
+      <textarea id="pasteSnapshotInput" rows="4" placeholder="Paste the JSON copied from the Sim Companies tab…" class="w-full rounded-xl bg-slate-950 border border-slate-700 p-3 text-[10px] leading-relaxed font-mono text-sky-200 focus:outline-none focus:border-emerald-500"></textarea>
+      <p class="text-[8px] text-slate-500 mt-2">The capture script reads the game page's authenticated API responses in that tab. SIMCOMPASS does not ask for your password or session cookie.</p>
+    </div>
+    <div class="flex justify-end">
+      <button id="importSnapshotBtn" class="primary-btn">Load snapshot & calculate ↗</button>
     </div>
   </div>
+</div>
 
-  <div id="fallbackUploadBanner" class="hidden fixed bottom-4 right-4 z-40 glass-card rounded-2xl p-4 border border-amber-500/40 max-w-sm">
-    <p class="text-xs text-amber-300 font-semibold mb-2">Select your <code>simcompanies_complete_encyclopedia.json</code> file:</p>
-    <input id="manualJsonFileInput" type="file" accept=".json,.txt" class="text-xs text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-sky-600 file:text-white file:font-semibold cursor-pointer" />
-  </div>
+<div id="fallbackUploadBanner" class="hidden fixed bottom-4 right-4 z-40 glass-card rounded-2xl p-4 border border-amber-500/40 max-w-sm">
+  <p class="text-xs text-amber-300 font-semibold mb-2">The game database file could not be loaded. Select the repository's encyclopedia JSON:</p>
+  <input id="manualJsonFileInput" type="file" accept=".json,.txt" class="text-xs text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-sky-600 file:text-white file:font-semibold cursor-pointer" />
+</div>
 
-  <script src="solver.js"></script>
-  <script src="app.js"></script>
+<script src="solver.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
