@@ -128,210 +128,174 @@ class SimCoSpeedrunSolver {
     return "G";
   }
 
+  countExistingBuildings(existingBuildings = []) {
+    return existingBuildings.reduce((n, b) => n + Math.max(1, Number(b.count) || 1), 0);
+  }
+
+  existingCapacityByType(existingBuildings = []) {
+    const capacity = {};
+    const count = {};
+    (existingBuildings || []).forEach((b) => {
+      const key = String(b.kind);
+      const qty = Math.max(1, Number(b.count) || 1);
+      const level = Math.max(1, Number(b.level || b.size) || 1);
+      capacity[key] = (capacity[key] || 0) + qty * level;
+      count[key] = (count[key] || 0) + qty;
+    });
+    return { capacity, count };
+  }
+
+  expandRequirements(productId, quantity, warehouse = {}, rows = [], path = new Set(), depth = 0) {
+    const product = this.productsById[productId];
+    if (!product || quantity <= 0 || depth > 20 || path.has(String(productId))) return rows;
+    const nextPath = new Set(path);
+    nextPath.add(String(productId));
+    Object.entries(product.producedFrom || {}).forEach(([rawId, perUnit]) => {
+      const id = Number(rawId);
+      const required = Math.ceil(quantity * Number(perUnit || 0));
+      if (!required) return;
+      const stock = Math.max(0, Number(warehouse[id]) || 0);
+      const covered = Math.min(stock, required);
+      const shortfall = Math.max(0, required - covered);
+      const input = this.productsById[id];
+      const tradable = !!(input && input.isExchangeTradable);
+      const unitPrice = this.getNpcPrice(id);
+      rows.push({
+        productId: id,
+        name: input ? input.name : "Unknown product " + id,
+        depth: depth + 1,
+        required,
+        stockUsed: covered,
+        shortfall,
+        unitPrice,
+        buyCost: tradable ? shortfall * unitPrice : 0,
+        action: shortfall === 0 ? "USE STOCK" : tradable ? "BUY" : "PRODUCE",
+        producer: input ? input.producedAt : null
+      });
+      if (shortfall > 0 && input && !tradable) {
+        this.expandRequirements(id, shortfall, warehouse, rows, nextPath, depth + 1);
+      }
+    });
+    return rows;
+  }
+
   solve(config) {
     const {
-      goalType,
-      targetProductId,
-      targetQty,
-      targetCash,
-      startingCash,
-      realmSpeed,
-      maxSlots,
-      adminOverheadPct,
-      existingBuildings,
-      warehouse
+      goalType, targetProductId, targetQty, targetCash, startingCash,
+      realmSpeed, maxSlots, adminOverheadPct, existingBuildings, warehouse
     } = config;
 
+    const speed = Math.max(0.01, Number(realmSpeed) || 1);
+    const slots = Math.max(1, Number(maxSlots) || 1);
+    const cash = Math.max(0, Number(startingCash) || 0);
+    const inventory = warehouse && typeof warehouse === "object" ? warehouse : {};
+    const buildings = Array.isArray(existingBuildings) ? existingBuildings : [];
     const cuPrice = this.getNpcPrice(111);
     const transportPrice = this.getNpcPrice(13);
-
-    let availableCuRefund = 0;
-    const demolishList = new Array();
-    const usableExisting = {};
-
-    existingBuildings.forEach((b) => {
-      const bMeta = this.buildingsByLetter[b.kind];
-      if (!bMeta) return;
-      usableExisting[b.kind] = (usableExisting[b.kind] || 0) + (b.size || 1);
-    });
-
-    if (goalType === "cash" || goalType === "cv") {
-      return this.solveCashChallenge(config, cuPrice);
-    }
+    if (goalType === "cash" || goalType === "cv") return this.solveCashChallenge({...config, startingCash:cash, realmSpeed:speed, maxSlots:slots}, cuPrice);
 
     const rootProduct = this.productsById[targetProductId];
+    if (!rootProduct) throw new Error("Target product is missing from the encyclopedia.");
     const rootBuilding = this.buildingsByLetter[rootProduct.producedAt];
-    const alreadyInWarehouse = warehouse[targetProductId] || 0;
-    const netTargetQty = Math.max(0, targetQty - alreadyInWarehouse);
-    const baseRatePerHr = rootProduct.producedPerHourRaw * realmSpeed;
+    if (!rootBuilding) throw new Error("No production building is mapped for " + rootProduct.name + ".");
+
+    const stockTarget = Math.max(0, Number(inventory[targetProductId]) || 0);
+    const netTargetQty = Math.max(0, Number(targetQty) - stockTarget);
+    const {capacity: existingCapacity, count: existingCount} = this.existingCapacityByType(buildings);
+    const currentRootLevels = existingCapacity[String(rootProduct.producedAt)] || 0;
+    const currentRootBuildings = existingCount[String(rootProduct.producedAt)] || 0;
+    const occupiedSlots = this.countExistingBuildings(buildings);
+    const freeSlots = Math.max(0, slots - occupiedSlots);
+    const baseRate = Math.max(0.0001, Number(rootProduct.producedPerHourRaw) || 0) * speed;
 
     let bestLayout = null;
-    const maxParallel = Math.max(1, Math.min(maxSlots - 2, 10));
-    const levelsToTest = new Array(1, 2, 3);
-
-    for (let numBuildings = 1; numBuildings <= maxParallel; numBuildings++) {
-      for (const targetLevel of levelsToTest) {
-        const totalLevels = numBuildings * targetLevel;
-        const effectiveRate = baseRatePerHr * totalLevels;
-        const prodHours = netTargetQty / effectiveRate;
-
-        const buildMult = targetLevel <= 2 ? 1 : targetLevel - 1;
-        const alreadyHaveLevels = Math.min(totalLevels, usableExisting[rootProduct.producedAt] || 0);
-        const buildHours = alreadyHaveLevels >= totalLevels
-          ? 0
-          : ((rootBuilding.buildDuration / 3600) / realmSpeed) * buildMult;
-
+    for (let addCount = 0; addCount <= freeSlots; addCount++) {
+      for (const newLevel of [1, 2, 3, 6]) {
+        if (addCount === 0 && currentRootLevels === 0) continue;
+        const addedLevels = addCount * newLevel;
+        const totalLevels = currentRootLevels + addedLevels;
+        if (!totalLevels) continue;
+        const buildHours = addCount ? (Number(rootBuilding.buildDuration || 0) / 3600) / speed : 0;
+        const prodHours = netTargetQty / (baseRate * totalLevels);
+        const upgradeCu = addedLevels * Number(rootBuilding.costUnits || 0);
+        const wagesCost = prodHours * totalLevels * (345 * (Number(rootBuilding.salaryModifier) || 0) * (1 + (Number(adminOverheadPct) || 0) / 100));
         const totalHours = buildHours + prodHours;
-        const cuNeeded = Math.max(0, totalLevels - alreadyHaveLevels) * rootBuilding.costUnits;
-        const wagesCost = prodHours * totalLevels * (345 * rootBuilding.salaryModifier * (1 + adminOverheadPct / 100));
-        const totalBuildingCapex = (cuNeeded * cuPrice) + wagesCost;
-
-        if (!bestLayout || totalHours < bestLayout.totalHours - 0.15) {
-          bestLayout = {
-            numBuildings,
-            targetLevel,
-            totalLevels,
-            buildHours,
-            prodHours,
-            totalHours,
-            cuNeeded,
-            wagesCost,
-            totalBuildingCapex
-          };
-        }
+        const candidate = {numBuildings:currentRootBuildings + addCount, addedBuildings:addCount, targetLevel:newLevel, totalLevels, buildHours, prodHours, totalHours, cuNeeded:upgradeCu, wagesCost, totalBuildingCapex:upgradeCu*cuPrice+wagesCost};
+        if (!bestLayout || totalHours < bestLayout.totalHours) bestLayout = candidate;
       }
     }
-    const bomDecisions = new Array();
-    let totalMaterialsCost = 0;
-
-    const inputs = Object.entries(rootProduct.producedFrom || {});
-    inputs.forEach((entry) => {
-      const inId = Number(entry.at(0));
-      const qtyPerUnit = entry.at(1);
-      const inProd = this.productsById[inId];
-      const inBld = this.buildingsByLetter[inProd.producedAt];
-      const inStock = warehouse[inId] || 0;
-      const totalRequired = Math.max(0, Math.ceil(netTargetQty * qtyPerUnit - inStock));
-
-      const npcUnitPrice = this.getNpcPrice(inId);
-      const buyTotalCost = totalRequired * npcUnitPrice;
-
-      const craftRatePerHr = inProd.producedPerHourRaw * realmSpeed * 2;
-      const craftBuildHours = ((inBld.buildDuration / 3600) / realmSpeed);
-      const craftProdHours = totalRequired / craftRatePerHr;
-      const craftWages = craftProdHours * 2 * (345 * inBld.salaryModifier * (1 + adminOverheadPct / 100));
-      const rawSubCost = Object.entries(inProd.producedFrom || {}).reduce((acc, subEntry) => {
-        return acc + (totalRequired * subEntry.at(1) * this.getNpcPrice(Number(subEntry.at(0))));
-      }, 0);
-      const craftTotalCost = (inBld.costUnits * 2 * cuPrice) + craftWages + rawSubCost;
-
-      totalMaterialsCost += buyTotalCost;
-
-      bomDecisions.push({
-        productId: inId,
-        name: inProd.name,
-        image: inProd.fullImageNewUrl || inProd.fullImageUrl,
-        qtyPerUnit,
-        totalRequired,
-        inStock,
-        npcUnitPrice,
-        buyTotalCost,
-        craftTotalCost,
-        craftTotalHours: craftBuildHours + craftProdHours,
-        producerBuilding: inBld.name,
-        decision: "BUY"
-      });
-    });
-
-    existingBuildings.forEach((b) => {
-      if (b.kind !== rootProduct.producedAt) {
-        const bMeta = this.buildingsByLetter[b.kind];
-        if (bMeta) {
-          const refundCu = Math.floor((bMeta.costUnits * (b.size || 1)) * 0.5);
-          availableCuRefund += refundCu;
-          demolishList.push({
-            buildingName: bMeta.name,
-            level: b.size || 1,
-            refundCu,
-            savedCash: refundCu * cuPrice
-          });
-        }
-      }
-    });
-
-    const netCuToBuy = Math.max(0, bestLayout.cuNeeded - availableCuRefund);
-    const netCapex = (netCuToBuy * cuPrice) + bestLayout.wagesCost + totalMaterialsCost;
-    const cashDeficit = Math.max(0, netCapex - startingCash);
-
-    const retailOptions = this.evaluateRetailCashGenerators(realmSpeed, adminOverheadPct);
-    const topRetail = retailOptions.at(0) || null;
-    let retailBridgeHours = 0;
-
-    if (cashDeficit > 0 && topRetail) {
-      const retailStoresCount = Math.min(2, Math.max(1, maxSlots - bestLayout.numBuildings));
-      const combinedProfitPerHr = topRetail.netProfitPerHr * retailStoresCount;
-      retailBridgeHours = topRetail.buildHours + (cashDeficit / combinedProfitPerHr);
+    if (!bestLayout) {
+      bestLayout = {numBuildings:currentRootBuildings,addedBuildings:0,targetLevel:1,totalLevels:currentRootLevels,buildHours:0,prodHours:Infinity,totalHours:Infinity,cuNeeded:0,wagesCost:0,totalBuildingCapex:0};
     }
 
-    const finalTotalHours = bestLayout.totalHours + retailBridgeHours;
+    const bomDecisions = [];
+    const requirements = this.expandRequirements(Number(targetProductId), netTargetQty, inventory, bomDecisions);
+    const directInputs = Object.entries(rootProduct.producedFrom || {}).map(([id, perUnit]) => {
+      const productId = Number(id), p = this.productsById[productId];
+      const required = Math.ceil(netTargetQty * Number(perUnit || 0));
+      const stock = Math.max(0, Number(inventory[productId]) || 0);
+      const shortfall = Math.max(0, required - stock);
+      const tradable = !!(p && p.isExchangeTradable);
+      const price = this.getNpcPrice(productId);
+      return {productId,name:p?p.name:"Unknown product "+productId,image:p&&(p.fullImageNewUrl||p.fullImageUrl),qtyPerUnit:Number(perUnit),totalRequired:required,inStock:stock,npcUnitPrice:price,buyTotalCost:tradable?shortfall*price:0,craftTotalCost:0,craftTotalHours:0,producerBuilding:p&&this.buildingsByLetter[p.producedAt]?this.buildingsByLetter[p.producedAt].name:"",decision:shortfall===0?"USE STOCK":tradable?"BUY":"PRODUCE"};
+    });
+    const totalMaterialsCost = directInputs.reduce((sum,x)=>sum+x.buyTotalCost,0);
+    const nonTradable = requirements.filter(x=>x.action==="PRODUCE");
+    const materialProductionHours = nonTradable.reduce((max,x)=>{
+      const p=this.productsById[x.productId], b=p&&this.buildingsByLetter[p.producedAt];
+      return Math.max(max, b && p.producedPerHourRaw ? x.shortfall/(p.producedPerHourRaw*speed*Math.max(1,existingCapacity[String(p.producedAt)]||1)) : 0);
+    },0);
 
-    return {
-      goalType,
-      rootProduct,
-      rootBuilding,
-      targetQty,
-      netTargetQty,
-      realmSpeed,
-      startingCash,
-      cuPrice,
-      transportPrice,
-      bestLayout,
-      bomDecisions,
-      demolishList,
-      availableCuRefund,
-      netCuToBuy,
-      totalMaterialsCost,
-      netCapex,
-      cashDeficit,
-      retailOptions,
-      topRetail,
-      retailBridgeHours,
-      finalTotalHours,
-      maxSlots
-    };
+    const demolishList = [];
+    let availableCuRefund = 0;
+    buildings.forEach((b)=>{
+      if(String(b.kind)===String(rootProduct.producedAt)) return;
+      const meta=this.buildingsByLetter[b.kind]; if(!meta) return;
+      const qty=Math.max(1,Number(b.count)||1), level=Math.max(1,Number(b.level||b.size)||1);
+      const refundCu=Math.floor(Number(meta.costUnits||0)*level*qty*0.5);
+      availableCuRefund+=refundCu;
+      demolishList.push({buildingName:meta.name,level,quantity:qty,refundCu});
+    });
+    const netCuToBuy=Math.max(0,bestLayout.cuNeeded-availableCuRefund);
+    const wagesCost=bestLayout.wagesCost;
+    const netCapex=netCuToBuy*cuPrice+wagesCost+totalMaterialsCost;
+    const cashDeficit=Math.max(0,netCapex-cash);
+    const retailOptions=this.evaluateRetailCashGenerators(speed,Number(adminOverheadPct)||0);
+    const topRetail=retailOptions[0]||null;
+    const retailBridgeHours=cashDeficit>0&&topRetail&&topRetail.netProfitPerHr>0 ? cashDeficit/topRetail.netProfitPerHr : 0;
+    const finalTotalHours=bestLayout.totalHours+materialProductionHours;
+
+    const executionPlan=[];
+    if(stockTarget>0) executionPlan.push({phase:"Inventory",title:"Use existing target inventory",description:"Count "+stockTarget.toLocaleString()+" "+rootProduct.name+" already in stock; produce only the remaining "+netTargetQty.toLocaleString()+"."});
+    if(demolishList.length) executionPlan.push({phase:"Preparation",title:"Review optional demolitions",description:"Potentially recover "+availableCuRefund+" construction units. Confirm none of these buildings are needed for intermediate production before demolishing."});
+    if(bestLayout.addedBuildings>0) executionPlan.push({phase:"Construction",title:"Build "+bestLayout.addedBuildings+" additional "+rootBuilding.name+" building(s)",description:"Use level "+bestLayout.targetLevel+" capacity. Estimated construction time: "+this.formatHours(bestLayout.buildHours)+"; additional capacity: "+(bestLayout.addedBuildings*bestLayout.targetLevel)+" levels."});
+    if(directInputs.length) executionPlan.push({phase:"Procurement",title:"Procure all target recipe inputs",description:directInputs.map(x=>x.name+": "+Math.max(0,x.totalRequired-x.inStock).toLocaleString()+" "+x.decision.toLowerCase()).join("; ")+". Buy tradable inputs before starting production; use stock first."});
+    if(nonTradable.length) executionPlan.push({phase:"Intermediate production",title:"Produce non-tradable intermediate materials",description:nonTradable.map(x=>x.name+": "+x.shortfall.toLocaleString()).join("; ")+". Their full upstream requirements are listed in the recursive bill of materials."});
+    executionPlan.push({phase:"Final production",title:"Queue "+netTargetQty.toLocaleString()+" "+rootProduct.name,description:"Distribute the target quantity across "+bestLayout.totalLevels+" effective production levels. Estimated run time after construction: "+this.formatHours(bestLayout.prodHours)+"."});
+    executionPlan.push({phase:"Completion",title:"Verify challenge progress",description:"Wait for the final production batches to complete, confirm the challenge counter updates, and claim the challenge reward if required."});
+
+    return {goalType,rootProduct,rootBuilding,targetQty:Number(targetQty)||0,netTargetQty,realmSpeed:speed,startingCash:cash,cuPrice,transportPrice,bestLayout,bomDecisions:directInputs,recursiveBom:requirements,executionPlan,demolishList,availableCuRefund,netCuToBuy,totalMaterialsCost,netCapex,cashDeficit,retailOptions,topRetail,retailBridgeHours,finalTotalHours,maxSlots:slots,occupiedSlots,freeSlots,materialProductionHours,productionHours:bestLayout.prodHours,buildHours:bestLayout.buildHours,warning:cashDeficit>0?"Funding shortfall is shown separately; it is not added to production completion time.":""};
+  }
+
+  formatHours(hours) {
+    if (!Number.isFinite(hours)) return "Unavailable";
+    const mins=Math.round(hours*60);
+    return Math.floor(mins/60)+"h "+String(mins%60).padStart(2,"0")+"m";
   }
 
   solveCashChallenge(config, cuPrice) {
-    const { targetCash, startingCash, realmSpeed, maxSlots, adminOverheadPct } = config;
-    const retailOptions = this.evaluateRetailCashGenerators(realmSpeed, adminOverheadPct);
-    const topRetail = retailOptions.at(0);
-    const cashNeeded = Math.max(0, targetCash - startingCash);
-
-    const store = this.buildingsByLetter[topRetail.storeLetter];
-    const costPerL2Store = store.costUnits * 2 * cuPrice;
-    const stockFloatPerStore = topRetail.buyCost * topRetail.unitsPerHr * 4;
-    const affordableStores = Math.max(1, Math.min(maxSlots, Math.floor(startingCash / (costPerL2Store + stockFloatPerStore))));
-
-    const totalHourlyProfit = topRetail.netProfitPerHr * affordableStores * 2;
-    const retailBridgeHours = topRetail.buildHours + (cashNeeded / totalHourlyProfit);
-
-    return {
-      goalType: "cash",
-      targetCash,
-      startingCash,
-      realmSpeed,
-      cuPrice,
-      retailOptions,
-      topRetail,
-      affordableStores,
-      totalHourlyProfit,
-      retailBridgeHours,
-      finalTotalHours: retailBridgeHours,
-      netCapex: affordableStores * costPerL2Store,
-      cashDeficit: 0,
-      bestLayout: { numBuildings: affordableStores, targetLevel: 2, totalHours: retailBridgeHours },
-      bomDecisions: new Array(),
-      demolishList: new Array()
-    };
+    const {targetCash, startingCash, realmSpeed, maxSlots, adminOverheadPct} = config;
+    const retailOptions=this.evaluateRetailCashGenerators(realmSpeed,adminOverheadPct);
+    const topRetail=retailOptions[0]||null;
+    const cashNeeded=Math.max(0,(Number(targetCash)||0)-(Number(startingCash)||0));
+    if(!topRetail) return {goalType:"cash",targetCash,startingCash,realmSpeed,cuPrice,retailOptions,topRetail:null,affordableStores:0,totalHourlyProfit:0,retailBridgeHours:Infinity,finalTotalHours:Infinity,netCapex:0,cashDeficit:0,bestLayout:{numBuildings:0,targetLevel:1,totalHours:Infinity},bomDecisions:[],demolishList:[],executionPlan:[]};
+    const store=this.buildingsByLetter[topRetail.storeLetter];
+    const costPerL2Store=(store?store.costUnits:0)*2*cuPrice;
+    const stockFloatPerStore=topRetail.buyCost*topRetail.unitsPerHr*4;
+    const affordableStores=Math.max(1,Math.min(maxSlots,Math.floor(startingCash/Math.max(1,costPerL2Store+stockFloatPerStore))));
+    const totalHourlyProfit=topRetail.netProfitPerHr*affordableStores;
+    const retailBridgeHours=totalHourlyProfit>0?topRetail.buildHours+(cashNeeded/totalHourlyProfit):Infinity;
+    return {goalType:"cash",targetCash,startingCash,realmSpeed,cuPrice,retailOptions,topRetail,affordableStores,totalHourlyProfit,retailBridgeHours,finalTotalHours:retailBridgeHours,netCapex:affordableStores*costPerL2Store,cashDeficit:0,bestLayout:{numBuildings:affordableStores,targetLevel:2,totalHours:retailBridgeHours},bomDecisions:[],demolishList:[],executionPlan:[{phase:"Retail",title:"Build and operate retail stores",description:"Build "+affordableStores+" store(s), stock "+topRetail.productName+", and maintain the recommended price to generate estimated net cash per hour."}]};
   }
+}
 }
