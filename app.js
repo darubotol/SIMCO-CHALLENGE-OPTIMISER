@@ -298,10 +298,10 @@ function renderStartingBuildings() {
 }
 
 function updateBuildingSlotPreview() {
-  const used=startingBuildings.reduce((sum,b)=>sum+Math.max(1,Number(b.size||b.level)||1)*Math.max(1,Number(b.count)||1),0);
+  const used=startingBuildings.reduce((sum,b)=>sum+Math.max(1,Number(b.count)||1),0);
   const max=Math.max(1,Number(document.getElementById("maxSlotsInput")?.value)||1);
   const el=document.getElementById("buildingSlotSummary");
-  if(el){el.textContent="Building slots used: "+used+" / "+max+" · Available: "+Math.max(0,max-used)+" · Each level consumes one slot.";el.className="mini-note "+(used>max?"text-rose-300":"text-emerald-300");}
+  if(el){el.textContent="Building slots used: "+used+" / "+max+" · Available: "+Math.max(0,max-used)+" · Levels increase capacity, not slot usage.";el.className="mini-note "+(used>max?"text-rose-300":"text-emerald-300");}
 }
 
 function formatDuration(hours) {
@@ -368,7 +368,7 @@ function updateKPIs(res) {
 
   if (res.goalType === "produce") {
     document.getElementById("kpiBottleneck").textContent = `${res.bestLayout.numBuildings}x ${res.rootBuilding.name} (L${res.bestLayout.targetLevel})`;
-    document.getElementById("kpiSlotsUsed").textContent = `Map Slots Used: ${res.slotsAfterPlan ?? res.occupiedSlots ?? 0} / ${res.maxSlots} (levels count as slots)`;
+    document.getElementById("kpiSlotsUsed").textContent = `Map Slots Used: ${res.slotsAfterPlan ?? res.occupiedSlots ?? 0} / ${res.maxSlots} (building count)`;
   } else {
     document.getElementById("kpiBottleneck").textContent = `${res.affordableStores}x ${res.topRetail.storeName}`;
     document.getElementById("kpiSlotsUsed").textContent = `Map Slots Used: ${res.affordableStores} / ${res.maxSlots}`;
@@ -389,7 +389,7 @@ function renderTimelineTab(res) {
     const color = colors[index % colors.length];
     return '<div class="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-2"><span class="inline-block text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-md bg-' + color + '-500/10 text-' + color + '-400 border border-' + color + '-500/30">STEP ' + (index + 1) + ' · ' + step.phase + '</span><h3 class="text-base font-bold text-white">' + step.title + '</h3><p class="text-sm text-slate-300 leading-relaxed">' + step.description + '</p></div>';
   }).join("");
-  const slotSummary = '<div class="p-3 mb-3 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-300">Starting occupancy: '+(res.occupiedSlots||0)+' / '+res.maxSlots+' slots · Demolition frees: '+(res.slotsFreed||0)+' · Planned final occupancy: '+(res.slotsAfterPlan||0)+' / '+res.maxSlots+'</div>';
+  const slotSummary = '<div class="p-3 mb-3 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-300">Starting map slots: '+(res.occupiedSlots||0)+' / '+res.maxSlots+' · Demolition frees: '+(res.slotsFreed||0)+' · Planned final map slots: '+(res.slotsAfterPlan||0)+' / '+res.maxSlots+'</div>';
   const timing = '<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4"><div class="p-3 rounded-xl bg-slate-900 border border-slate-800"><div class="text-xs text-slate-400">Construction</div><div class="text-lg font-bold text-white">' + formatDuration(res.buildHours || 0) + '</div></div><div class="p-3 rounded-xl bg-slate-900 border border-slate-800"><div class="text-xs text-slate-400">Final production</div><div class="text-lg font-bold text-white">' + formatDuration(res.productionHours || 0) + '</div></div><div class="p-3 rounded-xl bg-slate-900 border border-slate-800"><div class="text-xs text-slate-400">Intermediate production</div><div class="text-lg font-bold text-white">' + formatDuration(res.materialProductionHours || 0) + '</div></div></div>';
   el.innerHTML = warning + slotSummary + timing + cards;
 }
