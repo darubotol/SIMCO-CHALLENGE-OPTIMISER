@@ -341,7 +341,8 @@ function runOptimization(warehouse = importedWarehouse) {
     maxSlots: Number(document.getElementById("maxSlotsInput").value),
     adminOverheadPct: Number(document.getElementById("adminOverheadInput").value),
     existingBuildings: startingBuildings,
-    warehouse: warehouse || importedWarehouse || {},\n    ...readBoostPercentages()
+    warehouse: warehouse || importedWarehouse || {},
+    ...readBoostPercentages()
   });
   updateKPIs(result);
   renderTimelineTab(result);
