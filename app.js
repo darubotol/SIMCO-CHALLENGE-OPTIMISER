@@ -360,7 +360,7 @@ function updateKPIs(res) {
     cashStatusEl.textContent = "Cash not imported — estimate assumes zero available cash";
     cashStatusEl.className = "mt-1 text-xs text-amber-400 font-semibold";
   } else if (res.cashDeficit > 0) {
-    cashStatusEl.textContent = `Deficit: ${formatMoney(res.cashDeficit)} (Retail Bridge Active)`;
+    cashStatusEl.textContent = `Funding gap: ${formatMoney(res.cashDeficit)} (not included in production time)`;
     cashStatusEl.className = "mt-1 text-xs text-amber-400 font-semibold";
   } else {
     cashStatusEl.textContent = `Surplus: +${formatMoney(res.startingCash - res.netCapex)} Leftover`;
@@ -374,7 +374,7 @@ function updateKPIs(res) {
 
   if (res.goalType === "produce") {
     document.getElementById("kpiBottleneck").textContent = `${res.bestLayout.numBuildings}x ${res.rootBuilding.name} (L${res.bestLayout.targetLevel})`;
-    document.getElementById("kpiSlotsUsed").textContent = `Map Slots Used: ${res.bestLayout.numBuildings} / ${res.maxSlots}`;
+    document.getElementById("kpiSlotsUsed").textContent = `Map Slots Used: ${(res.occupiedSlots || 0) + (res.bestLayout.addedBuildings || 0)} / ${res.maxSlots}`;
   } else {
     document.getElementById("kpiBottleneck").textContent = `${res.affordableStores}x ${res.topRetail.storeName}`;
     document.getElementById("kpiSlotsUsed").textContent = `Map Slots Used: ${res.affordableStores} / ${res.maxSlots}`;
