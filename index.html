@@ -96,7 +96,7 @@
         </div>
         <div id="kpiRetailEngine" class="mt-2 text-xl font-bold text-white truncate">Not Needed</div>
         <div id="kpiRetailRate" class="mt-1 text-xs text-purple-400 font-mono">+$0 / hr net profit</div>
-      </div>
+            </div>
 
       <div class="glass-card rounded-2xl p-5">
         <div class="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase tracking-wider">
@@ -160,3 +160,90 @@
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="block text-xs font-semibold uppercase text-slate-400 mb-1.5">Max Map Slots</label>
+            <input id="maxSlotsInput" type="number" value="14" min="4" max="20" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-sky-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-400 mb-1.5">Admin Overhead (%)</label>
+            <input id="adminOverheadInput" type="number" value="0" min="0" max="200" step="1" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-sky-500" />
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="text-xs font-semibold uppercase text-slate-400">Existing Map Buildings</label>
+            <button id="addStartBuildingBtn" class="text-xs text-sky-400 hover:text-sky-300 font-semibold cursor-pointer">+ Add Building</button>
+          </div>
+          <div id="startingBuildingsList" class="space-y-2 max-h-40 overflow-y-auto pr-1"></div>
+        </div>
+
+        <button id="runOptimizerBtn" class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-bold text-sm shadow-lg shadow-emerald-500/20 transition cursor-pointer">
+          Calculate Fastest Speedrun Path
+        </button>
+      </div>
+
+      <div class="lg:col-span-8 glass-card rounded-2xl p-6 flex flex-col">
+        <div class="flex flex-wrap gap-2 border-b border-slate-800 pb-4 mb-6">
+          <button data-tab="timeline" class="tab-btn active px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-sky-500/20 text-sky-400 border border-sky-500/40 cursor-pointer">
+            1. Step-by-Step Execution
+          </button>
+          <button data-tab="bom" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-slate-900 text-slate-400 hover:text-white border border-slate-800 cursor-pointer">
+            2. Make vs. Buy Tree
+          </button>
+          <button data-tab="retail" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-slate-900 text-slate-400 hover:text-white border border-slate-800 cursor-pointer">
+            3. Retail Velocity Solver
+          </button>
+          <button data-tab="market" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-slate-900 text-slate-400 hover:text-white border border-slate-800 cursor-pointer">
+            4. NPC Market Prices
+          </button>
+        </div>
+        <div id="tab-timeline" class="tab-panel space-y-4 flex-1 overflow-y-auto"></div>
+        <div id="tab-bom" class="tab-panel hidden space-y-4 flex-1 overflow-y-auto"></div>
+        <div id="tab-retail" class="tab-panel hidden space-y-4 flex-1 overflow-y-auto"></div>
+        <div id="tab-market" class="tab-panel hidden space-y-4 flex-1 overflow-y-auto"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="syncModal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-card max-w-2xl w-full rounded-2xl p-6 space-y-5 border border-sky-500/40">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="text-lg font-bold text-white flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>
+          1-Click Live Challenge Realm Sync
+        </h3>
+        <button id="closeSyncModalBtn" class="text-slate-400 hover:text-white text-xl font-bold cursor-pointer">&times;</button>
+      </div>
+
+      <p class="text-sm text-slate-300 leading-relaxed">
+        No login or password needed. Copy this safe snippet, paste it into your browser console (<kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-xs font-mono">Ctrl+Shift+J</kbd>) while inside the Sim Companies Challenge Realm, and paste the copied snapshot below:
+      </p>
+
+      <div class="relative">
+        <textarea id="syncSnippetBox" readonly rows="5" class="w-full rounded-xl bg-slate-950 border border-slate-800 p-3 text-xs font-mono text-sky-300 focus:outline-none"></textarea>
+        <button id="copySnippetBtn" class="absolute top-2.5 right-2.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer">
+          Copy Code
+        </button>
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold uppercase text-slate-400 mb-1.5">Paste Live Snapshot JSON Here</label>
+        <textarea id="pasteSnapshotInput" rows="4" placeholder='Paste the JSON copied to your clipboard from Sim Companies...' class="w-full rounded-xl bg-slate-900 border border-slate-700 p-3 text-xs font-mono text-emerald-300 focus:outline-none focus:border-emerald-500"></textarea>
+      </div>
+
+      <div class="flex justify-end gap-3">
+        <button id="importSnapshotBtn" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold cursor-pointer">
+          Load Live State & Optimize
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="fallbackUploadBanner" class="hidden fixed bottom-4 right-4 z-40 glass-card rounded-2xl p-4 border border-amber-500/40 max-w-sm">
+    <p class="text-xs text-amber-300 font-semibold mb-2">Select your <code>simcompanies_complete_encyclopedia.json</code> file:</p>
+    <input id="manualJsonFileInput" type="file" accept=".json,.txt" class="text-xs text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-sky-600 file:text-white file:font-semibold cursor-pointer" />
+  </div>
+
+  <script src="solver.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
