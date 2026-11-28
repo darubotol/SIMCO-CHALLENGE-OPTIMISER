@@ -5,33 +5,13 @@ let startingBuildings = new Array(
   { kind: "G", size: 2 }
 );
 
-const LIVE_SYNC_CONSOLE_SCRIPT = `(async function syncSimCoChallenge() {
-  const auth = await fetch('/api/v3/companies/auth-data/').then(r => r.json());
-  const companyId = auth.authCompany.companyId;
-  const realm = auth.authCompany.realmId;
-  const [buildings, resources, ticker, retailInfo, challenge] = await Promise.all([
-    fetch('/api/v2/companies/me/buildings/').then(r => r.json()),
-    fetch('/api/v3/resources/' + companyId + '/').then(r => r.json()),
-    fetch('/api/v3/market-ticker/' + realm + '/').then(r => r.json()).catch(() => []),
-    fetch('/api/v4/' + realm + '/resources-retail-info/').then(r => r.json()).catch(() => []),
-    fetch('/api/v1/challenges/current/').then(r => r.json()).catch(() => null)
-  ]);
-  const snapshot = {
-    syncedAt: new Date().toISOString(),
-    realm,
-    cash: auth.authCompany.money,
-    adminOverhead: auth.authCompany.administrationOverhead || 0,
-    buildings: buildings.map(b => ({ kind: b.kind, size: b.size, name: b.name })),
-    warehouse: resources.reduce((acc, r) => { acc[r.kind] = (acc[r.kind] || 0) + r.amount; return acc; }, {}),
-    marketPrices: ticker.reduce((acc, t) => { acc[t.kind] = t.price; return acc; }, {}),
-    retailInfo,
-    challenge
-  };
-  await navigator.clipboard.writeText(JSON.stringify(snapshot));
-  alert('Challenge Realm state copied to clipboard! Paste it into your Speedrun Optimizer tab.');
-})();`;
+const BOOKMARKLET_CODE = "javascript:(()=>{const APP_URL=\"https://darubotol.github.io/SIMCO-CHALLENGE-OPTIMISER/\";const APP_ORIGIN=new URL(APP_URL).origin;const receiver=window.open(\"about:blank\",\"_blank\");if(!receiver){alert(\"SIMCOMPASS could not open a new tab. Allow pop-ups for Sim Companies and click the bookmarklet again.\");return;}let snapshot=null,ready=false,sent=false;const sendSnapshot=()=>{if(!ready||!snapshot||sent||receiver.closed)return;receiver.postMessage({type:\"SIMCO_CHALLENGE_SNAPSHOT\",snapshot},APP_ORIGIN);sent=true;};const onMessage=e=>{if(e.origin!==APP_ORIGIN||e.source!==receiver||!e.data)return;if(e.data.type===\"SIMCO_IMPORT_READY\"){ready=true;sendSnapshot();}if(e.data.type===\"SIMCO_IMPORT_ACK\"){window.removeEventListener(\"message\",onMessage);alert(\"SIMCOMPASS received your Challenge Realm snapshot.\");}};window.addEventListener(\"message\",onMessage);(async()=>{try{const get=async(path,optional=false)=>{const res=await fetch(path,{credentials:\"same-origin\"});if(!res.ok){if(optional)return null;throw new Error(path+\" returned HTTP \"+res.status);}return res.json();};const auth=await get(\"/api/v3/companies/auth-data/\");const company=auth&&auth.authCompany;if(!company||!company.companyId||!company.realmId)throw new Error(\"Could not identify the active company and realm. Open Sim Companies and select your Challenge Realm company.\");const [buildings,resources,ticker,retailInfo,challenge]=await Promise.all([get(\"/api/v2/companies/me/buildings/\"),get(\"/api/v3/resources/\"+company.companyId+\"/\"),get(\"/api/v3/market-ticker/\"+company.realmId+\"/\",true),get(\"/api/v4/\"+company.realmId+\"/resources-retail-info/\",true),get(\"/api/v1/challenges/current/\",true)]);if(!Array.isArray(buildings)||!Array.isArray(resources))throw new Error(\"The buildings or warehouse response was not an array. Check that you are logged in.\");if(!challenge)throw new Error(\"No active challenge was returned. Make sure you are inside the Challenge Realm before running this bookmarklet.\");snapshot={source:\"SIMCO_CHALLENGE_BOOKMARKLET\",syncedAt:new Date().toISOString(),realm:company.realmId,cash:company.money,adminOverhead:company.administrationOverhead||0,buildings:buildings.map(b=>{const image=String(b.image||\"\");const tier=image.match(/tier[_-]?0*(\\d+)/i);const level=Number(tier?tier[1]:(b.level||b.size||1));return{id:b.id,kind:b.kind,size:level,level:level,position:b.position,name:b.name,image:b.image,category:b.category,freeAndLocked:b.freeAndLocked};}),warehouse:resources.reduce((o,x)=>{o[x.kind]=(o[x.kind]||0)+Number(x.amount||0);return o;},{}),marketPrices:(Array.isArray(ticker)?ticker:[]).reduce((o,x)=>{o[x.kind]=Number(x.price);return o;},{}),retailInfo:Array.isArray(retailInfo)?retailInfo:[],challenge:challenge};receiver.location.href=APP_URL+\"#bookmark-import\";sendSnapshot();setTimeout(()=>{if(!sent&&!receiver.closed){alert(\"The snapshot was collected, but SIMCOMPASS did not complete the handoff. Keep both tabs open and try again.\");}},12000);}catch(err){try{receiver.close();}catch(_){}window.removeEventListener(\"message\",onMessage);alert(\"SIMCOMPASS sync failed: \"+err.message);}})();})();";
+
+let importedWarehouse = {};
+let importedSnapshot = null;
 
 document.addEventListener("DOMContentLoaded", async () => {
+  installBookmarkReceiver();
   setupTabs();
   setupModal();
   setupEventListeners();
@@ -63,8 +43,9 @@ function initAppWithEncyclopedia(data) {
   }
 
   populateProductDropdown();
+  if (importedSnapshot) applySnapshotToSolver(importedSnapshot);
   renderMarketEditor();
-  runOptimization();
+  runOptimization(importedWarehouse);
 }
 
 function populateProductDropdown() {
@@ -95,44 +76,138 @@ function setupTabs() {
   });
 }
 
+function isSimCompaniesOrigin(origin) {
+  try {
+    const url = new URL(origin);
+    return url.protocol === "https:" &&
+      (url.hostname === "simcompanies.com" || url.hostname.endsWith(".simcompanies.com"));
+  } catch (_) {
+    return false;
+  }
+}
+
+function applySnapshotToSolver(snap) {
+  if (!solver || !snap) return;
+  if (snap.marketPrices && typeof snap.marketPrices === "object") {
+    Object.entries(snap.marketPrices).forEach(([kind, price]) => {
+      const value = Number(price);
+      if (Number.isFinite(value) && value >= 0) solver.marketPrices[kind] = value;
+    });
+  }
+  if (Array.isArray(snap.retailInfo)) {
+    snap.retailInfo.forEach((item) => {
+      const id = Number(item.db_letter ?? item.dbLetter ?? item.kind);
+      const averagePrice = Number(item.averagePrice ?? item.avgPrice);
+      if (Number.isFinite(id) && Number.isFinite(averagePrice) && averagePrice > 0) {
+        solver.retailInfo[id] = {
+          avgPrice: averagePrice,
+          saturation: Number(item.saturation ?? 0.3)
+        };
+      }
+    });
+  }
+}
+
+function importSnapshotData(snap, source = "manual") {
+  if (!snap || typeof snap !== "object" || !snap.realm) {
+    throw new Error("Snapshot is missing its realm identifier.");
+  }
+  if (!snap.warehouse || typeof snap.warehouse !== "object" || Array.isArray(snap.warehouse)) {
+    throw new Error("Snapshot is missing its warehouse inventory.");
+  }
+  if (!Array.isArray(snap.buildings)) {
+    throw new Error("Snapshot is missing its building list.");
+  }
+
+  importedSnapshot = snap;
+  importedWarehouse = snap.warehouse;
+
+  if (snap.cash !== undefined && snap.cash !== null && Number.isFinite(Number(snap.cash))) {
+    document.getElementById("startingCashInput").value = Math.floor(Number(snap.cash));
+  }
+  if (snap.adminOverhead !== undefined && Number.isFinite(Number(snap.adminOverhead))) {
+    document.getElementById("adminOverheadInput").value = Math.round(Number(snap.adminOverhead) * 100);
+  }
+
+  startingBuildings = snap.buildings
+    .filter((building) => building && building.kind)
+    .map((building) => {
+      const image = String(building.image || "");
+      const imageTier = image.match(/tier[_-]?0*(\d+)/i);
+      const level = Number(imageTier ? imageTier[1] : (building.level || building.size || 1));
+      return { kind: building.kind, size: Number.isFinite(level) && level > 0 ? level : 1 };
+    });
+  renderStartingBuildings();
+
+  applySnapshotToSolver(snap);
+  if (solver) {
+    renderMarketEditor();
+    runOptimization(importedWarehouse);
+  }
+
+  const badge = document.getElementById("syncStatusBadge");
+  if (badge) {
+    badge.classList.remove("hidden");
+    const date = snap.syncedAt ? new Date(snap.syncedAt) : new Date();
+    badge.textContent = "SNAPSHOT · " + date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    badge.title = "Imported from Challenge Realm · " + (snap.syncedAt || "timestamp unavailable");
+  }
+
+  const modal = document.getElementById("syncModal");
+  if (modal) modal.classList.add("hidden");
+  return source;
+}
+
+function installBookmarkReceiver() {
+  if (window.location.hash !== "#bookmark-import" || !window.opener) return;
+
+  window.addEventListener("message", (event) => {
+    if (event.source !== window.opener || !isSimCompaniesOrigin(event.origin)) return;
+    if (!event.data || event.data.type !== "SIMCO_CHALLENGE_SNAPSHOT") return;
+
+    try {
+      const snap = event.data.snapshot;
+      if (!snap || !snap.challenge) {
+        throw new Error("No active challenge was included. Run the bookmarklet from your Challenge Realm company.");
+      }
+      importSnapshotData(snap, "bookmarklet");
+      window.opener.postMessage({ type: "SIMCO_IMPORT_ACK" }, event.origin);
+      alert("Challenge Realm snapshot imported successfully. The optimiser has refreshed using your captured company data.");
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+    } catch (error) {
+      window.opener.postMessage({ type: "SIMCO_IMPORT_ERROR", message: error.message }, event.origin);
+      alert("Snapshot import failed: " + error.message);
+    }
+  });
+
+  window.opener.postMessage({ type: "SIMCO_IMPORT_READY" }, "*");
+}
+
 function setupModal() {
   const modal = document.getElementById("syncModal");
-  document.getElementById("syncSnippetBox").value = LIVE_SYNC_CONSOLE_SCRIPT;
+  document.getElementById("syncSnippetBox").value = BOOKMARKLET_CODE;
   document.getElementById("openSyncModalBtn").addEventListener("click", () => modal.classList.remove("hidden"));
   document.getElementById("closeSyncModalBtn").addEventListener("click", () => modal.classList.add("hidden"));
 
-  document.getElementById("copySnippetBtn").addEventListener("click", () => {
+  document.getElementById("copySnippetBtn").addEventListener("click", async () => {
     const box = document.getElementById("syncSnippetBox");
-    box.select();
-    navigator.clipboard.writeText(box.value);
+    try {
+      await navigator.clipboard.writeText(box.value);
+    } catch (_) {
+      box.focus();
+      box.select();
+      document.execCommand("copy");
+    }
     document.getElementById("copySnippetBtn").textContent = "Copied!";
-    setTimeout(() => (document.getElementById("copySnippetBtn").textContent = "Copy Code"), 2000);
+    setTimeout(() => (document.getElementById("copySnippetBtn").textContent = "Copy bookmarklet"), 2000);
   });
 
   document.getElementById("importSnapshotBtn").addEventListener("click", () => {
     try {
       const snap = JSON.parse(document.getElementById("pasteSnapshotInput").value.trim());
-      if (snap.cash !== undefined) document.getElementById("startingCashInput").value = Math.floor(snap.cash);
-      if (snap.adminOverhead !== undefined) document.getElementById("adminOverheadInput").value = Math.round(snap.adminOverhead * 100);
-      if (Array.isArray(snap.buildings)) {
-        startingBuildings = snap.buildings.map((b) => ({ kind: b.kind, size: b.size || 1 }));
-        renderStartingBuildings();
-      }
-      if (snap.marketPrices && solver) {
-        Object.assign(solver.marketPrices, snap.marketPrices);
-        renderMarketEditor();
-      }
-      if (Array.isArray(snap.retailInfo) && solver) {
-        snap.retailInfo.forEach((r) => {
-          if (r.db_letter && r.averagePrice) {
-            solver.retailInfo[r.db_letter] = { avgPrice: r.averagePrice, saturation: r.saturation || 0.3 };
-          }
-        });
-      }
-      modal.classList.add("hidden");
-      runOptimization(snap.warehouse || {});
-    } catch (e) {
-      alert("Invalid JSON snapshot.");
+      importSnapshotData(snap, "manual");
+    } catch (error) {
+      alert("Snapshot could not be imported: " + error.message);
     }
   });
 }
@@ -234,7 +309,7 @@ function formatMoney(num) {
   return "$" + Math.round(num).toLocaleString("en-US");
 }
 
-function runOptimization(warehouse = {}) {
+function runOptimization(warehouse = importedWarehouse) {
   if (!solver) return;
   const result = solver.solve({
     goalType: document.getElementById("goalTypeSelect").value,
@@ -246,7 +321,7 @@ function runOptimization(warehouse = {}) {
     maxSlots: Number(document.getElementById("maxSlotsInput").value),
     adminOverheadPct: Number(document.getElementById("adminOverheadInput").value),
     existingBuildings: startingBuildings,
-    warehouse
+    warehouse: warehouse || importedWarehouse || {}
   });
   updateKPIs(result);
   renderTimelineTab(result);
