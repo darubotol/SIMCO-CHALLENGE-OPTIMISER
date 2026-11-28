@@ -145,38 +145,36 @@ class SimCoSpeedrunSolver {
     return { capacity, count };
   }
 
-  expandRequirements(productId, quantity, warehouse = {}, rows = [], path = new Set(), depth = 0) {
-    const product = this.productsById[productId];
-    if (!product || quantity <= 0 || depth > 20 || path.has(String(productId))) return rows;
-    const nextPath = new Set(path);
-    nextPath.add(String(productId));
-    Object.entries(product.producedFrom || {}).forEach(([rawId, perUnit]) => {
-      const id = Number(rawId);
-      const required = Math.ceil(quantity * Number(perUnit || 0));
-      if (!required) return;
-      const stock = Math.max(0, Number(warehouse[id]) || 0);
-      const covered = Math.min(stock, required);
-      const shortfall = Math.max(0, required - covered);
-      const input = this.productsById[id];
-      const tradable = !!(input && input.isExchangeTradable);
-      const unitPrice = this.getNpcPrice(id);
-      rows.push({
-        productId: id,
-        name: input ? input.name : "Unknown product " + id,
-        depth: depth + 1,
-        required,
-        stockUsed: covered,
-        shortfall,
-        unitPrice,
-        buyCost: tradable ? shortfall * unitPrice : 0,
-        action: shortfall === 0 ? "USE STOCK" : tradable ? "BUY" : "PRODUCE",
-        producer: input ? input.producedAt : null
-      });
-      if (shortfall > 0 && input && !tradable) {
-        this.expandRequirements(id, shortfall, warehouse, rows, nextPath, depth + 1);
-      }
-    });
-    return rows;
+  expandRequirements(productId, quantity, warehouse = {}) {
+    const demand = new Map();
+    const expanded = new Map();
+    const queue = [];
+    const root = this.productsById[productId];
+    if (!root || quantity <= 0) return [];
+    Object.entries(root.producedFrom || {}).forEach(([id, perUnit]) => queue.push({id:Number(id),qty:Math.ceil(quantity*Number(perUnit||0)),path:new Set([String(productId)])}));
+    let guard = 0;
+    while (queue.length && guard++ < 5000) {
+      const item = queue.shift();
+      if (!item.qty || item.path.has(String(item.id))) continue;
+      demand.set(item.id,(demand.get(item.id)||0)+item.qty);
+      const product = this.productsById[item.id];
+      if (!product || product.isExchangeTradable) continue;
+      const stock = Math.max(0,Number(warehouse[item.id])||0);
+      const totalShortfall = Math.max(0,(demand.get(item.id)||0)-stock);
+      const alreadyExpanded = expanded.get(item.id)||0;
+      const delta = Math.max(0,totalShortfall-alreadyExpanded);
+      if (!delta) continue;
+      expanded.set(item.id,totalShortfall);
+      const path = new Set(item.path); path.add(String(item.id));
+      Object.entries(product.producedFrom||{}).forEach(([childId,perUnit])=>queue.push({id:Number(childId),qty:Math.ceil(delta*Number(perUnit||0)),path}));
+    }
+    return Array.from(demand.entries()).map(([id,required])=>{
+      const product=this.productsById[id],stock=Math.max(0,Number(warehouse[id])||0);
+      const stockUsed=Math.min(stock,required),shortfall=Math.max(0,required-stockUsed);
+      const tradable=!!(product&&product.isExchangeTradable);
+      const unitPrice=this.getNpcPrice(id);
+      return {productId:id,name:product?product.name:"Unknown product "+id,depth:1,required,stockUsed,shortfall,unitPrice,buyCost:tradable?shortfall*unitPrice:0,action:shortfall===0?"USE STOCK":tradable?"BUY":"PRODUCE",producer:product?product.producedAt:null};
+    }).sort((x,y)=>x.productId-y.productId);
   }
 
   solve(config) {
