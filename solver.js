@@ -129,16 +129,18 @@ class SimCoSpeedrunSolver {
   }
 
   countExistingBuildings(existingBuildings = []) {
-    return existingBuildings.reduce((n, b) => n + Math.max(1, Number(b.count) || 1), 0);
+    return (existingBuildings || []).reduce((n, b) => n + Math.max(1, Number(b.count) || 1), 0);
+  }
+
+  existingSlotUsage(existingBuildings = []) {
+    return (existingBuildings || []).reduce((n, b) => n + Math.max(1, Number(b.count) || 1) * Math.max(1, Number(b.level || b.size) || 1), 0);
   }
 
   existingCapacityByType(existingBuildings = []) {
     const capacity = {};
     const count = {};
     (existingBuildings || []).forEach((b) => {
-      const key = String(b.kind);
-      const qty = Math.max(1, Number(b.count) || 1);
-      const level = Math.max(1, Number(b.level || b.size) || 1);
+      const key = String(b.kind), qty = Math.max(1, Number(b.count) || 1), level = Math.max(1, Number(b.level || b.size) || 1);
       capacity[key] = (capacity[key] || 0) + qty * level;
       count[key] = (count[key] || 0) + qty;
     });
@@ -206,30 +208,46 @@ class SimCoSpeedrunSolver {
     const constructionSpeed = speed * (1 + buildingBoost / 100);
     const currentRootLevels = existingCapacity[String(rootProduct.producedAt)] || 0;
     const currentRootBuildings = existingCount[String(rootProduct.producedAt)] || 0;
-    const occupiedSlots = this.countExistingBuildings(buildings);
+    const occupiedBuildings = this.countExistingBuildings(buildings);
+    const occupiedSlots = this.existingSlotUsage(buildings);
     const freeSlots = Math.max(0, slots - occupiedSlots);
     const baseRate = Math.max(0.0001, Number(rootProduct.producedPerHourRaw) || 0) * productionSpeed;
-
-    let bestLayout = null;
-    for (let addCount = 0; addCount <= freeSlots; addCount++) {
-      for (const newLevel of [1, 2, 3, 6]) {
-        if (addCount === 0 && currentRootLevels === 0) continue;
-        const addedLevels = addCount * newLevel;
-        const totalLevels = currentRootLevels + addedLevels;
-        if (!totalLevels) continue;
-        const buildMult = newLevel <= 2 ? 1 : newLevel - 1;
-        const buildHours = addCount ? (Number(rootBuilding.buildDuration || 0) / 3600) * buildMult / constructionSpeed : 0;
-        const prodHours = netTargetQty / (baseRate * totalLevels);
-        const upgradeCu = addedLevels * Number(rootBuilding.costUnits || 0);
-        const wagesCost = prodHours * totalLevels * (345 * (Number(rootBuilding.salaryModifier) || 0) * (1 + (Number(adminOverheadPct) || 0) / 100));
-        const totalHours = buildHours + prodHours;
-        const candidate = {numBuildings:currentRootBuildings + addCount, addedBuildings:addCount, targetLevel:newLevel, totalLevels, buildHours, prodHours, totalHours, cuNeeded:upgradeCu, wagesCost, totalBuildingCapex:upgradeCu*cuPrice+wagesCost};
-        if (!bestLayout || totalHours < bestLayout.totalHours) bestLayout = candidate;
+    const demolitionCandidates = buildings.map((b) => {
+      const qty = Math.max(1, Number(b.count) || 1), level = Math.max(1, Number(b.level || b.size) || 1);
+      const meta = this.buildingsByLetter[b.kind];
+      return {kind:String(b.kind),buildingName:meta?meta.name:"Building "+b.kind,level,quantity:qty,slotsFreed:level*qty,refundCu:Math.floor(Number(meta&&meta.costUnits||0)*level*qty*0.5)};
+    }).filter((b) => b.kind !== String(rootProduct.producedAt));
+    const subsets = [[]];
+    if (demolitionCandidates.length <= 10) {
+      for (let mask=1; mask<(1<<demolitionCandidates.length); mask++) {
+        const selected=[];
+        for(let i=0;i<demolitionCandidates.length;i++) if(mask&(1<<i)) selected.push(demolitionCandidates[i]);
+        subsets.push(selected);
+      }
+    } else subsets.push(demolitionCandidates);
+    let bestLayout=null;
+    for(const demolitions of subsets) {
+      const slotsFreed=demolitions.reduce((n,b)=>n+b.slotsFreed,0);
+      const refundCu=demolitions.reduce((n,b)=>n+b.refundCu,0);
+      const availableSlots=Math.max(0,slots-occupiedSlots+slotsFreed);
+      const removedBuildings=demolitions.reduce((n,b)=>n+b.quantity,0);
+      for(const newLevel of [1,2,3,4,5,6]) {
+        const maxNewBuildings=Math.floor(availableSlots/newLevel);
+        for(let addCount=0;addCount<=maxNewBuildings;addCount++) {
+          if(addCount===0&&currentRootLevels===0) continue;
+          const addedLevels=addCount*newLevel,totalLevels=currentRootLevels+addedLevels;
+          if(!totalLevels) continue;
+          const buildMult=newLevel<=2?1:newLevel-1;
+          const buildHours=addCount?(Number(rootBuilding.buildDuration||0)/3600)*buildMult/constructionSpeed:0;
+          const prodHours=netTargetQty/(baseRate*totalLevels);
+          const upgradeCu=addedLevels*Number(rootBuilding.costUnits||0);
+          const wagesCost=prodHours*totalLevels*(345*(Number(rootBuilding.salaryModifier)||0)*(1+(Number(adminOverheadPct)||0)/100));
+          const candidate={numBuildings:currentRootBuildings+addCount,addedBuildings:addCount,targetLevel:newLevel,totalLevels,buildHours,prodHours,totalHours:buildHours+prodHours,cuNeeded:upgradeCu,wagesCost,totalBuildingCapex:upgradeCu*cuPrice+wagesCost,demolishBuildings:demolitions,slotsFreed,demolitionRefundCu:refundCu,occupiedAfterPlan:Math.max(0,occupiedBuildings-removedBuildings)+addCount,slotsAfterPlan:occupiedSlots-slotsFreed+addCount*newLevel};
+          if(!bestLayout||candidate.totalHours<bestLayout.totalHours||(candidate.totalHours===bestLayout.totalHours&&candidate.demolishBuildings.length<bestLayout.demolishBuildings.length)) bestLayout=candidate;
+        }
       }
     }
-    if (!bestLayout) {
-      bestLayout = {numBuildings:currentRootBuildings,addedBuildings:0,targetLevel:1,totalLevels:currentRootLevels,buildHours:0,prodHours:Infinity,totalHours:Infinity,cuNeeded:0,wagesCost:0,totalBuildingCapex:0};
-    }
+    if(!bestLayout) bestLayout={numBuildings:currentRootBuildings,addedBuildings:0,targetLevel:1,totalLevels:currentRootLevels,buildHours:0,prodHours:Infinity,totalHours:Infinity,cuNeeded:0,wagesCost:0,totalBuildingCapex:0,demolishBuildings:[],slotsFreed:0,demolitionRefundCu:0,occupiedAfterPlan:occupiedBuildings,slotsAfterPlan:occupiedSlots};
 
     const bomDecisions = [];
     const requirements = this.expandRequirements(Number(targetProductId), netTargetQty, inventory, bomDecisions);
@@ -249,16 +267,8 @@ class SimCoSpeedrunSolver {
       return Math.max(max, b && p.producedPerHourRaw ? x.shortfall/(p.producedPerHourRaw*productionSpeed*Math.max(1,existingCapacity[String(p.producedAt)]||1)) : 0);
     },0);
 
-    const demolishList = [];
-    let availableCuRefund = 0;
-    buildings.forEach((b)=>{
-      if(String(b.kind)===String(rootProduct.producedAt)) return;
-      const meta=this.buildingsByLetter[b.kind]; if(!meta) return;
-      const qty=Math.max(1,Number(b.count)||1), level=Math.max(1,Number(b.level||b.size)||1);
-      const refundCu=Math.floor(Number(meta.costUnits||0)*level*qty*0.5);
-      availableCuRefund+=refundCu;
-      demolishList.push({buildingName:meta.name,level,quantity:qty,refundCu});
-    });
+    const demolishList = bestLayout.demolishBuildings || [];
+    const availableCuRefund = bestLayout.demolitionRefundCu || 0;
     const netCuToBuy=Math.max(0,bestLayout.cuNeeded-availableCuRefund);
     const wagesCost=bestLayout.wagesCost;
     const netCapex=netCuToBuy*cuPrice+wagesCost+totalMaterialsCost;
@@ -270,14 +280,14 @@ class SimCoSpeedrunSolver {
 
     const executionPlan=[];
     if(stockTarget>0) executionPlan.push({phase:"Inventory",title:"Use existing target inventory",description:"Count "+stockTarget.toLocaleString()+" "+rootProduct.name+" already in stock; produce only the remaining "+netTargetQty.toLocaleString()+"."});
-    if(demolishList.length) executionPlan.push({phase:"Preparation",title:"Review optional demolitions",description:"Potentially recover "+availableCuRefund+" construction units. Confirm none of these buildings are needed for intermediate production before demolishing."});
-    if(bestLayout.addedBuildings>0) executionPlan.push({phase:"Construction",title:"Build "+bestLayout.addedBuildings+" additional "+rootBuilding.name+" building(s)",description:"Construct "+bestLayout.addedBuildings+" separate building(s), each at level "+bestLayout.targetLevel+". Total new production capacity: "+(bestLayout.addedBuildings*bestLayout.targetLevel)+" levels. Construction time assumes simultaneous construction: "+this.formatHours(bestLayout.buildHours)+". Construction-unit requirement: "+bestLayout.cuNeeded+"."});
+    if(demolishList.length) executionPlan.push({phase:"Preparation",title:"Demolish selected buildings to free map slots",description:demolishList.map(b=>b.buildingName+" L"+b.level+" × "+b.quantity+" (free "+b.slotsFreed+" slots; estimated refund "+b.refundCu+" construction units)").join("; ")+". Check that these buildings are not needed for other challenge tasks."});
+    if(bestLayout.addedBuildings>0) executionPlan.push({phase:"Construction",title:"Build "+bestLayout.addedBuildings+" additional "+rootBuilding.name+" building(s)",description:"Construct "+bestLayout.addedBuildings+" separate building(s), each at level "+bestLayout.targetLevel+". These use "+(bestLayout.addedBuildings*bestLayout.targetLevel)+" map slots. Construction time assumes simultaneous construction: "+this.formatHours(bestLayout.buildHours)+". Construction-unit requirement: "+bestLayout.cuNeeded+". Planned final occupancy: "+bestLayout.slotsAfterPlan+"/"+slots+" slots."});
     if(directInputs.length) executionPlan.push({phase:"Procurement",title:"Procure all target recipe inputs",description:directInputs.map(x=>x.name+": need "+x.totalRequired.toLocaleString()+", use "+Math.min(x.totalRequired,x.inStock).toLocaleString()+" from inventory, buy "+Math.max(0,x.totalRequired-x.inStock).toLocaleString()+"; estimated cost "+this.formatMoney(x.buyTotalCost)+".").join(" ")+ " Buy tradable inputs before queuing production; inventory and market prices are treated separately."});
     if(nonTradable.length) executionPlan.push({phase:"Intermediate production",title:"Produce non-tradable intermediate materials",description:nonTradable.map(x=>x.name+": "+x.shortfall.toLocaleString()).join("; ")+". Their full upstream requirements are listed in the recursive bill of materials."});
     executionPlan.push({phase:"Final production",title:"Queue "+netTargetQty.toLocaleString()+" "+rootProduct.name,description:"Production building: "+rootBuilding.name+". Use "+bestLayout.numBuildings+" total building(s), with "+bestLayout.totalLevels+" effective production levels ("+bestLayout.addedBuildings+" newly constructed). Queue the full "+netTargetQty.toLocaleString()+" units; estimated run time after construction: "+this.formatHours(bestLayout.prodHours)+". Production speed boost applied: "+productionBoost+"%."});
     executionPlan.push({phase:"Completion",title:"Verify challenge progress",description:"Wait for the final production batches to complete, confirm the challenge counter updates, and claim the challenge reward if required."});
 
-    return {goalType,rootProduct,rootBuilding,targetQty:Number(targetQty)||0,netTargetQty,realmSpeed:speed,productionBoostPct:productionBoost,buildingSpeedBoostPct:buildingBoost,startingCash:cash,cuPrice,transportPrice,bestLayout,bomDecisions:directInputs,recursiveBom:requirements,executionPlan,demolishList,availableCuRefund,netCuToBuy,totalMaterialsCost,netCapex,cashDeficit,retailOptions,topRetail,retailBridgeHours,finalTotalHours,maxSlots:slots,occupiedSlots,freeSlots,materialProductionHours,productionHours:bestLayout.prodHours,buildHours:bestLayout.buildHours,warning:cashDeficit>0?"Funding shortfall is shown separately; it is not added to production completion time.":""};
+    return {goalType,rootProduct,rootBuilding,targetQty:Number(targetQty)||0,netTargetQty,realmSpeed:speed,productionBoostPct:productionBoost,buildingSpeedBoostPct:buildingBoost,startingCash:cash,cuPrice,transportPrice,bestLayout,bomDecisions:directInputs,recursiveBom:requirements,executionPlan,demolishList,availableCuRefund,netCuToBuy,totalMaterialsCost,netCapex,cashDeficit,retailOptions,topRetail,retailBridgeHours,finalTotalHours,maxSlots:slots,occupiedSlots,occupiedBuildings,freeSlots,slotsFreed:bestLayout.slotsFreed,slotsAfterPlan:bestLayout.slotsAfterPlan,materialProductionHours,productionHours:bestLayout.prodHours,buildHours:bestLayout.buildHours,warning:cashDeficit>0?"Funding shortfall is shown separately; it is not added to production completion time.":""};
   }
 
   formatMoney(amount) { return "$" + Math.round(Number(amount)||0).toLocaleString("en-US"); }
