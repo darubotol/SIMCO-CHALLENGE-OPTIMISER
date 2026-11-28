@@ -133,7 +133,8 @@ class SimCoSpeedrunSolver {
   }
 
   existingSlotUsage(existingBuildings = []) {
-    return (existingBuildings || []).reduce((n, b) => n + Math.max(1, Number(b.count) || 1) * Math.max(1, Number(b.level || b.size) || 1), 0);
+    // A building occupies one map slot regardless of level. Level affects capacity.
+    return this.countExistingBuildings(existingBuildings);
   }
 
   existingCapacityByType(existingBuildings = []) {
@@ -212,11 +213,23 @@ class SimCoSpeedrunSolver {
     const occupiedSlots = this.existingSlotUsage(buildings);
     const freeSlots = Math.max(0, slots - occupiedSlots);
     const baseRate = Math.max(0.0001, Number(rootProduct.producedPerHourRaw) || 0) * productionSpeed;
+    const protectedBuildingKinds = new Set([String(rootProduct.producedAt)]);
+    const dependencyQueue = Object.keys(rootProduct.producedFrom || {}).map(Number);
+    const visitedDependencies = new Set();
+    while (dependencyQueue.length) {
+      const dependencyId = dependencyQueue.shift();
+      if (visitedDependencies.has(dependencyId)) continue;
+      visitedDependencies.add(dependencyId);
+      const dependency = this.productsById[dependencyId];
+      if (!dependency || dependency.isExchangeTradable) continue;
+      if (dependency.producedAt) protectedBuildingKinds.add(String(dependency.producedAt));
+      Object.keys(dependency.producedFrom || {}).forEach((id) => dependencyQueue.push(Number(id)));
+    }
     const demolitionCandidates = buildings.map((b) => {
       const qty = Math.max(1, Number(b.count) || 1), level = Math.max(1, Number(b.level || b.size) || 1);
       const meta = this.buildingsByLetter[b.kind];
-      return {kind:String(b.kind),buildingName:meta?meta.name:"Building "+b.kind,level,quantity:qty,slotsFreed:level*qty,refundCu:Math.floor(Number(meta&&meta.costUnits||0)*level*qty*0.5)};
-    }).filter((b) => b.kind !== String(rootProduct.producedAt));
+      return {kind:String(b.kind),buildingName:meta?meta.name:"Building "+b.kind,level,quantity:qty,slotsFreed:qty,refundCu:0};
+    }).filter((b) => !protectedBuildingKinds.has(b.kind));
     const subsets = [[]];
     if (demolitionCandidates.length <= 10) {
       for (let mask=1; mask<(1<<demolitionCandidates.length); mask++) {
@@ -227,12 +240,12 @@ class SimCoSpeedrunSolver {
     } else subsets.push(demolitionCandidates);
     let bestLayout=null;
     for(const demolitions of subsets) {
-      const slotsFreed=demolitions.reduce((n,b)=>n+b.slotsFreed,0);
+      const slotsFreed=demolitions.reduce((n,b)=>n+b.quantity,0);
       const refundCu=demolitions.reduce((n,b)=>n+b.refundCu,0);
-      const availableSlots=Math.max(0,slots-occupiedSlots+slotsFreed);
+      const availableSlots=Math.max(0,slots-occupiedBuildings+demolitions.reduce((n,b)=>n+b.quantity,0));
       const removedBuildings=demolitions.reduce((n,b)=>n+b.quantity,0);
       for(const newLevel of [1,2,3,4,5,6]) {
-        const maxNewBuildings=Math.floor(availableSlots/newLevel);
+        const maxNewBuildings=availableSlots;
         for(let addCount=0;addCount<=maxNewBuildings;addCount++) {
           if(addCount===0&&currentRootLevels===0) continue;
           const addedLevels=addCount*newLevel,totalLevels=currentRootLevels+addedLevels;
@@ -242,7 +255,7 @@ class SimCoSpeedrunSolver {
           const prodHours=netTargetQty/(baseRate*totalLevels);
           const upgradeCu=addedLevels*Number(rootBuilding.costUnits||0);
           const wagesCost=prodHours*totalLevels*(345*(Number(rootBuilding.salaryModifier)||0)*(1+(Number(adminOverheadPct)||0)/100));
-          const candidate={numBuildings:currentRootBuildings+addCount,addedBuildings:addCount,targetLevel:newLevel,totalLevels,buildHours,prodHours,totalHours:buildHours+prodHours,cuNeeded:upgradeCu,wagesCost,totalBuildingCapex:upgradeCu*cuPrice+wagesCost,demolishBuildings:demolitions,slotsFreed,demolitionRefundCu:refundCu,occupiedAfterPlan:Math.max(0,occupiedBuildings-removedBuildings)+addCount,slotsAfterPlan:occupiedSlots-slotsFreed+addCount*newLevel};
+          const candidate={numBuildings:currentRootBuildings+addCount,addedBuildings:addCount,targetLevel:newLevel,totalLevels,buildHours,prodHours,totalHours:buildHours+prodHours,cuNeeded:upgradeCu,wagesCost,totalBuildingCapex:upgradeCu*cuPrice+wagesCost,demolishBuildings:demolitions,slotsFreed,demolitionRefundCu:refundCu,occupiedAfterPlan:Math.max(0,occupiedBuildings-removedBuildings)+addCount,slotsAfterPlan:occupiedBuildings-demolitions.reduce((n,b)=>n+b.quantity,0)+addCount};
           if(!bestLayout||candidate.totalHours<bestLayout.totalHours||(candidate.totalHours===bestLayout.totalHours&&candidate.demolishBuildings.length<bestLayout.demolishBuildings.length)) bestLayout=candidate;
         }
       }
@@ -280,8 +293,8 @@ class SimCoSpeedrunSolver {
 
     const executionPlan=[];
     if(stockTarget>0) executionPlan.push({phase:"Inventory",title:"Use existing target inventory",description:"Count "+stockTarget.toLocaleString()+" "+rootProduct.name+" already in stock; produce only the remaining "+netTargetQty.toLocaleString()+"."});
-    if(demolishList.length) executionPlan.push({phase:"Preparation",title:"Demolish selected buildings to free map slots",description:demolishList.map(b=>b.buildingName+" L"+b.level+" × "+b.quantity+" (free "+b.slotsFreed+" slots; estimated refund "+b.refundCu+" construction units)").join("; ")+". Check that these buildings are not needed for other challenge tasks."});
-    if(bestLayout.addedBuildings>0) executionPlan.push({phase:"Construction",title:"Build "+bestLayout.addedBuildings+" additional "+rootBuilding.name+" building(s)",description:"Construct "+bestLayout.addedBuildings+" separate building(s), each at level "+bestLayout.targetLevel+". These use "+(bestLayout.addedBuildings*bestLayout.targetLevel)+" map slots. Construction time assumes simultaneous construction: "+this.formatHours(bestLayout.buildHours)+". Construction-unit requirement: "+bestLayout.cuNeeded+". Planned final occupancy: "+bestLayout.slotsAfterPlan+"/"+slots+" slots."});
+    if(demolishList.length) executionPlan.push({phase:"Preparation",title:"Demolish selected buildings to free map slots",description:demolishList.map(b=>b.buildingName+" L"+b.level+" × "+b.quantity+" (free "+b.slotsFreed+" map slot(s))").join("; ")+". These were selected because their production lines are not required by the target recipe; confirm they are idle before scrapping."});
+    if(bestLayout.addedBuildings>0) executionPlan.push({phase:"Construction",title:"Build "+bestLayout.addedBuildings+" additional "+rootBuilding.name+" building(s)",description:"Construct "+bestLayout.addedBuildings+" separate building(s), each at level "+bestLayout.targetLevel+". These use "+(bestLayout.addedBuildings*bestLayout.targetLevel)+" building slot(s). Construction time assumes simultaneous construction: "+this.formatHours(bestLayout.buildHours)+". Construction-unit requirement: "+bestLayout.cuNeeded+". Planned final occupancy: "+bestLayout.slotsAfterPlan+"/"+slots+" slots."});
     if(directInputs.length) executionPlan.push({phase:"Procurement",title:"Procure all target recipe inputs",description:directInputs.map(x=>x.name+": need "+x.totalRequired.toLocaleString()+", use "+Math.min(x.totalRequired,x.inStock).toLocaleString()+" from inventory, buy "+Math.max(0,x.totalRequired-x.inStock).toLocaleString()+"; estimated cost "+this.formatMoney(x.buyTotalCost)+".").join(" ")+ " Buy tradable inputs before queuing production; inventory and market prices are treated separately."});
     if(nonTradable.length) executionPlan.push({phase:"Intermediate production",title:"Produce non-tradable intermediate materials",description:nonTradable.map(x=>x.name+": "+x.shortfall.toLocaleString()).join("; ")+". Their full upstream requirements are listed in the recursive bill of materials."});
     executionPlan.push({phase:"Final production",title:"Queue "+netTargetQty.toLocaleString()+" "+rootProduct.name,description:"Production building: "+rootBuilding.name+". Use "+bestLayout.numBuildings+" total building(s), with "+bestLayout.totalLevels+" effective production levels ("+bestLayout.addedBuildings+" newly constructed). Queue the full "+netTargetQty.toLocaleString()+" units; estimated run time after construction: "+this.formatHours(bestLayout.prodHours)+". Production speed boost applied: "+productionBoost+"%."});
