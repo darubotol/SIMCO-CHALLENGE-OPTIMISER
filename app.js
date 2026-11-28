@@ -38,7 +38,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   renderStartingBuildings();
 
   try {
-    const resp = await fetch("simcompanies_complete_encyclopedia.json");
+    const resp = await fetch("simcompanies_complete_encyclopedia (2).json");
     if (!resp.ok) throw new Error("Not found");
     initAppWithEncyclopedia(await resp.json());
   } catch (err) {
@@ -247,7 +247,6 @@ function runOptimization(warehouse = {}) {
     adminOverheadPct: Number(document.getElementById("adminOverheadInput").value),
     existingBuildings: startingBuildings,
     warehouse
-  });
   });
   updateKPIs(result);
   renderTimelineTab(result);
