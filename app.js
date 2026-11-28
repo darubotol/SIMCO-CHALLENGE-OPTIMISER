@@ -372,56 +372,33 @@ function updateKPIs(res) {
 
 function renderTimelineTab(res) {
   const el = document.getElementById("tab-timeline");
-  if (res.goalType !== "produce") {
-    el.innerHTML = `<div class="p-5 rounded-2xl bg-slate-900/90 border border-emerald-500/30 space-y-3"><div class="text-xs font-mono uppercase text-emerald-400">Phase 1 — Instant Retail Setup (0h 00m)</div><h3 class="text-lg font-bold text-white">Build ${res.affordableStores}x ${res.topRetail.storeName} (Level 2)</h3><p class="text-sm text-slate-300">Stock <strong>${res.topRetail.productName}</strong> purchased from the NPC Exchange at <strong>${formatMoney(res.topRetail.buyCost)}</strong> and set your retail price to <strong>${formatMoney(res.topRetail.sellPrice)}</strong> (${res.topRetail.strategyLabel}) to generate <strong>${formatMoney(res.totalHourlyProfit)}/hr</strong>.</p></div>`;
+  if (!res.executionPlan || !res.executionPlan.length) {
+    el.innerHTML = '<p class="text-sm text-slate-400">No execution steps could be generated. Check the challenge inputs and encyclopedia data.</p>';
     return;
   }
-
-  const steps = new Array();
-  if (res.demolishList.length > 0) {
-    const items = res.demolishList.map((d) => `${d.buildingName} L${d.level} (+${d.refundCu} CUs)`).join(", ");
-    steps.push({
-      badge: "STEP 1 • MINUTE 0",
-      color: "rose",
-      title: `Demolish Unneeded Buildings (+${res.availableCuRefund} Free Construction Units)`,
-      desc: `Scrap ${items} immediately to recover 50% of their base Construction Units—saving ${formatMoney(res.availableCuRefund * res.cuPrice)} in capex.`
-    });
-  }
-
-  steps.push({
-    badge: "STEP 2 • MINUTE 0",
-    color: "sky",
-    title: `Construct ${res.bestLayout.numBuildings}x ${res.rootBuilding.name} & Upgrade to Level ${res.bestLayout.targetLevel}`,
-    desc: `Buy ${res.netCuToBuy} Construction Units from the NPC Exchange (${formatMoney(res.netCuToBuy * res.cuPrice)}). Level 1→2 upgrades are instant in Sim Companies! Total build timer: ${formatDuration(res.bestLayout.buildHours)}.`
-  });
-
-  if (res.cashDeficit > 0 && res.topRetail) {
-    steps.push({
-      badge: `STEP 3 • RETAIL CASH BRIDGE (+${formatDuration(res.retailBridgeHours)})`,
-      color: "purple",
-      title: `Run ${res.topRetail.storeName} Selling ${res.topRetail.productName} @ ${formatMoney(res.topRetail.sellPrice)}`,
-      desc: `Your starting cash is ${formatMoney(res.cashDeficit)} short for full raw materials. Stock ${res.topRetail.productName} at ${res.topRetail.strategyLabel} to generate +${formatMoney(res.topRetail.netProfitPerHr)}/hr net profit until your cash balance covers all inputs.`
-    });
-  }
-
-  steps.push({
-    badge: `FINAL STEP • ${formatDuration(res.bestLayout.prodHours)} PRODUCTION RUN`,
-    color: "emerald",
-    title: `Procure NPC Inputs & Queue ${res.netTargetQty.toLocaleString()}x ${res.rootProduct.name}`,
-    desc: `Buy all required sub-components directly from the NPC Exchange for ${formatMoney(res.totalMaterialsCost)} (0h crafting delay) and split ${res.netTargetQty} units evenly across your ${res.bestLayout.numBuildings} assembly buildings.`
-  });
-
-  el.innerHTML = steps.map((s) => `<div class="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-${s.color}-500/40 transition space-y-2"><span class="inline-block text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-md bg-${s.color}-500/10 text-${s.color}-400 border border-${s.color}-500/30">${s.badge}</span><h3 class="text-base font-bold text-white">${s.title}</h3><p class="text-sm text-slate-300 leading-relaxed">${s.desc}</p></div>`).join("");
+  const warning = res.warning
+    ? '<div class="p-4 mb-3 rounded-xl border border-amber-500/40 bg-amber-500/10 text-sm text-amber-200"><strong>Funding warning:</strong> ' + res.warning + ' Estimated funding gap: ' + formatMoney(res.cashDeficit || 0) + '. Funding time is not included in production completion time.</div>'
+    : '';
+  const cards = res.executionPlan.map((step, index) => {
+    const colors = ["sky","purple","amber","cyan","indigo","emerald","teal"];
+    const color = colors[index % colors.length];
+    return '<div class="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-2"><span class="inline-block text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-md bg-' + color + '-500/10 text-' + color + '-400 border border-' + color + '-500/30">STEP ' + (index + 1) + ' · ' + step.phase + '</span><h3 class="text-base font-bold text-white">' + step.title + '</h3><p class="text-sm text-slate-300 leading-relaxed">' + step.description + '</p></div>';
+  }).join("");
+  const timing = '<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4"><div class="p-3 rounded-xl bg-slate-900 border border-slate-800"><div class="text-xs text-slate-400">Construction</div><div class="text-lg font-bold text-white">' + formatDuration(res.buildHours || 0) + '</div></div><div class="p-3 rounded-xl bg-slate-900 border border-slate-800"><div class="text-xs text-slate-400">Final production</div><div class="text-lg font-bold text-white">' + formatDuration(res.productionHours || 0) + '</div></div><div class="p-3 rounded-xl bg-slate-900 border border-slate-800"><div class="text-xs text-slate-400">Intermediate production</div><div class="text-lg font-bold text-white">' + formatDuration(res.materialProductionHours || 0) + '</div></div></div>';
+  el.innerHTML = warning + timing + cards;
 }
 
 function renderBomTab(res) {
   const el = document.getElementById("tab-bom");
-  if (!res.bomDecisions || res.bomDecisions.length === 0) {
-    el.innerHTML = '<p class="text-sm text-slate-400">No raw material recipe inputs required for this challenge type.</p>';
+  const direct = res.bomDecisions || [];
+  const recursive = res.recursiveBom || [];
+  if (!direct.length && !recursive.length) {
+    el.innerHTML = '<p class="text-sm text-slate-400">No recipe inputs are required for this challenge type.</p>';
     return;
   }
-
-  el.innerHTML = `<div class="overflow-x-auto"><table class="w-full text-left border-collapse"><thead><tr class="border-b border-slate-800 text-[11px] font-mono uppercase text-slate-400"><th class="py-3 px-3">Ingredient</th><th class="py-3 px-3">Needed</th><th class="py-3 px-3">NPC Price</th><th class="py-3 px-3">Buy Total (0h)</th><th class="py-3 px-3">In-House Time</th><th class="py-3 px-3">Optimal Action</th></tr></thead><tbody class="divide-y divide-slate-800/60 text-sm">${res.bomDecisions.map((item) => `<tr class="hover:bg-slate-900/60"><td class="py-3 px-3 font-semibold text-white flex items-center gap-2.5">${item.image ? `<img src="${item.image}" class="w-7 h-7 object-contain rounded bg-slate-950 p-0.5" alt="">` : ""}<span>${item.name}</span></td><td class="py-3 px-3 font-mono text-slate-300">${item.totalRequired.toLocaleString()}</td><td class="py-3 px-3 font-mono text-sky-400">$${item.npcUnitPrice.toFixed(2)}</td><td class="py-3 px-3 font-mono text-emerald-400">${formatMoney(item.buyTotalCost)}</td><td class="py-3 px-3 font-mono text-slate-400">${formatDuration(item.craftTotalHours)}</td><td class="py-3 px-3"><span class="px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">BUY NPC (Saves ${formatDuration(item.craftTotalHours)})</span></td></tr>`).join("")}</tbody></table></div>`;
+  const directRows = direct.map(item => '<tr class="border-b border-slate-800/60"><td class="py-3 px-3 font-semibold text-white">' + item.name + '</td><td class="py-3 px-3 font-mono text-slate-300">' + item.totalRequired.toLocaleString() + '</td><td class="py-3 px-3 font-mono text-slate-300">' + item.inStock.toLocaleString() + '</td><td class="py-3 px-3 font-mono text-sky-400">' + formatMoney(item.npcUnitPrice) + '</td><td class="py-3 px-3 font-mono text-emerald-400">' + formatMoney(item.buyTotalCost) + '</td><td class="py-3 px-3 text-xs font-bold text-emerald-300">' + item.decision + '</td></tr>').join("");
+  const treeRows = recursive.map(item => '<tr class="border-b border-slate-800/40"><td class="py-2 px-3 text-slate-300">' + '— '.repeat(Math.max(0,item.depth-1)) + item.name + '</td><td class="py-2 px-3 font-mono text-slate-300">' + item.required.toLocaleString() + '</td><td class="py-2 px-3 font-mono text-slate-300">' + item.stockUsed.toLocaleString() + '</td><td class="py-2 px-3 font-mono text-slate-300">' + item.shortfall.toLocaleString() + '</td><td class="py-2 px-3 text-xs font-bold ' + (item.action==="BUY"?"text-emerald-300":item.action==="PRODUCE"?"text-amber-300":"text-sky-300") + '">' + item.action + '</td></tr>').join("");
+  el.innerHTML = '<div class="mb-5"><h3 class="text-sm font-bold text-white mb-2">Immediate inputs for target product</h3><div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead class="text-[11px] uppercase text-slate-400"><tr><th class="py-2 px-3">Ingredient</th><th class="py-2 px-3">Required</th><th class="py-2 px-3">In stock</th><th class="py-2 px-3">NPC unit price</th><th class="py-2 px-3">Purchase total</th><th class="py-2 px-3">Action</th></tr></thead><tbody>' + directRows + '</tbody></table></div></div><div><h3 class="text-sm font-bold text-white mb-2">Recursive production requirements</h3><p class="text-xs text-slate-400 mb-2">Every upstream recipe dependency is expanded. Stock is applied to each required product before the remaining quantity is assigned an action.</p><div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead class="text-[11px] uppercase text-slate-400"><tr><th class="py-2 px-3">Product</th><th class="py-2 px-3">Required</th><th class="py-2 px-3">Stock used</th><th class="py-2 px-3">Remaining</th><th class="py-2 px-3">Action</th></tr></thead><tbody>' + treeRows + '</tbody></table></div></div>';
 }
 
 function renderRetailTab(res) {
