@@ -245,6 +245,11 @@ function setupEventListeners() {
 
   document.getElementById("runOptimizerBtn").addEventListener("click", () => runOptimization());
 
+  document.getElementById("saveChallengeRecordBtn").addEventListener("click", saveChallengeRecord);
+  document.getElementById("exportChallengeArchiveBtn").addEventListener("click", exportChallengeArchive);
+  document.getElementById("importChallengeArchiveFile").addEventListener("change", importChallengeArchive);
+  renderChallengeArchive();
+
   const fileInput = document.getElementById("manualJsonFileInput");
   if (fileInput) {
     fileInput.addEventListener("change", (e) => {
@@ -440,3 +445,40 @@ function renderMarketEditor() {
     });
   });
 }
+
+const CHALLENGE_ARCHIVE_KEY = "simcoChallengeLab.challengeArchive.v1";
+function readChallengeArchive(){try{const v=JSON.parse(localStorage.getItem(CHALLENGE_ARCHIVE_KEY)||"[]");return Array.isArray(v)?v:[];}catch(_){return[];}}
+function writeChallengeArchive(v){localStorage.setItem(CHALLENGE_ARCHIVE_KEY,JSON.stringify(v));}
+function saveChallengeRecord(){
+ const name=document.getElementById("archiveNameInput").value.trim();
+ if(!name){document.getElementById("archiveStatus").textContent="Enter a name before saving.";document.getElementById("archiveNameInput").focus();return;}
+ const snap=importedSnapshot&&typeof importedSnapshot==="object"?JSON.parse(JSON.stringify(importedSnapshot)):{};
+ const record={id:(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random()),name,capturedAt:new Date().toISOString(),source:importedSnapshot?"current imported game snapshot":"manual entry",realm:snap.realm||null,challenge:snap.challenge||null,
+ objective:{type:document.getElementById("goalTypeSelect").value,productId:document.getElementById("targetProductSelect").value,quantity:document.getElementById("targetQtyInput").value,cashTarget:document.getElementById("targetCashInput").value},
+ company:{cash:document.getElementById("startingCashInput").value,adminOverhead:document.getElementById("adminOverheadInput").value,realmSpeed:document.getElementById("realmSpeedSelect").value,maxSlots:document.getElementById("maxSlotsInput").value},
+ buildings:startingBuildings.map(b=>({kind:String(b.kind),level:Number(b.size)||1})),warehouse:JSON.parse(JSON.stringify(importedWarehouse||{})),marketPrices:snap.marketPrices||(solver?{...solver.marketPrices}:{}),retailInfo:snap.retailInfo||[],temporals:snap.temporals||importedTemporals||[],
+ boosts:document.getElementById("archiveBoostsInput").value.trim(),modifiers:document.getElementById("archiveModifiersInput").value.trim(),notes:document.getElementById("archiveNotesInput").value.trim()};
+ const all=readChallengeArchive();all.unshift(record);writeChallengeArchive(all);renderChallengeArchive();document.getElementById("archiveStatus").textContent='Saved "'+name+'" as a separate challenge record.';
+}
+function renderChallengeArchive(){
+ const list=document.getElementById("challengeArchiveList");if(!list)return;const records=readChallengeArchive();document.getElementById("archiveCount").textContent=records.length+" record"+(records.length===1?"":"s");list.innerHTML="";
+ if(!records.length){list.innerHTML='<p class="mini-note">No saved challenges yet. Capture your first challenge above.</p>';return;}
+ records.forEach(r=>{const card=document.createElement("div");card.className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-700/70 bg-slate-950/50 p-3";const info=document.createElement("div");info.className="min-w-0 flex-1";const title=document.createElement("div");title.className="text-xs font-bold text-slate-100";title.textContent=r.name||"Unnamed challenge";const meta=document.createElement("div");meta.className="mini-note mt-1";meta.textContent=(r.capturedAt?new Date(r.capturedAt).toLocaleString():"Date unavailable")+" · "+(r.buildings||[]).length+" building entries"+(r.realm?" · Realm "+r.realm:"");info.append(title,meta);const actions=document.createElement("div");actions.className="flex flex-wrap gap-2";
+ const mk=(label,fn)=>{const b=document.createElement("button");b.className="soft-btn";b.textContent=label;b.addEventListener("click",fn);return b;};
+ actions.append(mk("Load record",()=>loadChallengeRecord(r.id)),mk("Export",()=>downloadArchiveJson(r,(r.name||"challenge")+".json")),mk("Delete",()=>{if(!confirm("Delete this saved challenge record?"))return;writeChallengeArchive(readChallengeArchive().filter(x=>x.id!==r.id));renderChallengeArchive();document.getElementById("archiveStatus").textContent="Record deleted.";}));card.append(info,actions);list.append(card);});
+}
+function loadChallengeRecord(id){
+ const r=readChallengeArchive().find(x=>x.id===id);if(!r)return;const o=r.objective||{},c=r.company||{};
+ document.getElementById("goalTypeSelect").value=o.type||"produce";document.getElementById("goalTypeSelect").dispatchEvent(new Event("change"));
+ if(o.productId)document.getElementById("targetProductSelect").value=o.productId;if(o.quantity!==undefined)document.getElementById("targetQtyInput").value=o.quantity;if(o.cashTarget!==undefined)document.getElementById("targetCashInput").value=o.cashTarget;
+ if(c.cash!==undefined)document.getElementById("startingCashInput").value=c.cash;if(c.adminOverhead!==undefined)document.getElementById("adminOverheadInput").value=c.adminOverhead;if(c.realmSpeed)document.getElementById("realmSpeedSelect").value=c.realmSpeed;if(c.maxSlots)document.getElementById("maxSlotsInput").value=c.maxSlots;
+ startingBuildings=(r.buildings||[]).map(b=>({kind:String(b.kind),size:Number(b.level)||1}));importedWarehouse=r.warehouse||{};importedTemporals=r.temporals||[];
+ importedSnapshot={source:"archive",realm:r.realm||"saved-record",syncedAt:r.capturedAt,cash:c.cash,adminOverhead:Number(c.adminOverhead||0)/100,buildings:startingBuildings.map(b=>({kind:b.kind,level:b.size})),warehouse:importedWarehouse,marketPrices:r.marketPrices||{},retailInfo:r.retailInfo||[],temporals:importedTemporals,challenge:r.challenge||{name:r.name}};
+ if(solver&&r.marketPrices){Object.entries(r.marketPrices).forEach(([k,v])=>{if(Number.isFinite(Number(v)))solver.marketPrices[k]=Number(v);});renderMarketEditor();}
+ renderStartingBuildings();if(solver)runOptimization(importedWarehouse);
+ document.getElementById("archiveNameInput").value=r.name||"";document.getElementById("archiveBoostsInput").value=r.boosts||"";document.getElementById("archiveModifiersInput").value=r.modifiers||"";document.getElementById("archiveNotesInput").value=r.notes||"";
+ document.getElementById("archiveStatus").textContent='Loaded "'+r.name+'". Changes here do not overwrite the saved record.';window.scrollTo({top:0,behavior:"smooth"});
+}
+function downloadArchiveJson(data,filename){const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=filename.replace(/[^a-z0-9._-]+/gi,"-");document.body.append(a);a.click();a.remove();URL.revokeObjectURL(url);}
+function exportChallengeArchive(){const records=readChallengeArchive();if(!records.length){document.getElementById("archiveStatus").textContent="No records to export yet.";return;}downloadArchiveJson({format:"SIMCO_CHALLENGE_ARCHIVE",version:1,exportedAt:new Date().toISOString(),records},"simco-challenge-archive.json");document.getElementById("archiveStatus").textContent="Archive backup exported.";}
+function importChallengeArchive(e){const f=e.target.files&&e.target.files[0];if(!f)return;const reader=new FileReader();reader.onload=()=>{try{const p=JSON.parse(reader.result),incoming=Array.isArray(p)?p:p.records;if(!Array.isArray(incoming))throw new Error("Invalid archive file.");const old=readChallengeArchive(),ids=new Set(old.map(x=>x.id)),added=incoming.filter(x=>x&&x.id&&!ids.has(x.id));writeChallengeArchive([...old,...added]);renderChallengeArchive();document.getElementById("archiveStatus").textContent="Imported "+added.length+" new record(s).";}catch(err){document.getElementById("archiveStatus").textContent="Import failed: "+err.message;}e.target.value="";};reader.readAsText(f);}
