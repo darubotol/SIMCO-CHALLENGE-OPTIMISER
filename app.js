@@ -2,7 +2,7 @@ let encyclopediaData = null;
 let solver = null;
 let startingBuildings = [];
 
-const BOOKMARKLET_CODE = "javascript:(()=>{const APP_URL=\"https://darubotol.github.io/SIMCO-CHALLENGE-OPTIMISER/\";const APP_ORIGIN=new URL(APP_URL).origin;const receiver=window.open(\"about:blank\",\"_blank\");if(!receiver){alert(\"SIMCOMPASS could not open a new tab. Allow pop-ups for Sim Companies and click the bookmarklet again.\");return;}let snapshot=null,ready=false,sent=false;const sendSnapshot=()=>{if(!ready||!snapshot||sent||receiver.closed)return;receiver.postMessage({type:\"SIMCO_CHALLENGE_SNAPSHOT\",snapshot},APP_ORIGIN);sent=true;};const onMessage=e=>{if(e.origin!==APP_ORIGIN||e.source!==receiver||!e.data)return;if(e.data.type===\"SIMCO_IMPORT_READY\"){ready=true;sendSnapshot();}if(e.data.type===\"SIMCO_IMPORT_ACK\"){window.removeEventListener(\"message\",onMessage);alert(\"SIMCOMPASS received your Challenge Realm snapshot.\");}};window.addEventListener(\"message\",onMessage);(async()=>{try{const get=async(path,optional=false)=>{const res=await fetch(path,{credentials:\"same-origin\"});if(!res.ok){if(optional)return null;throw new Error(path+\" returned HTTP \"+res.status);}return res.json();};const auth=await get(\"/api/v3/companies/auth-data/\");const company=auth&&auth.authCompany;if(!company||!company.companyId||!company.realmId)throw new Error(\"Could not identify the active company and realm. Open Sim Companies and select your Challenge Realm company.\");const [buildings,resources,ticker,retailInfo,challenge]=await Promise.all([get(\"/api/v2/companies/me/buildings/\"),get(\"/api/v3/resources/\"+company.companyId+\"/\"),get(\"/api/v3/market-ticker/\"+company.realmId+\"/\",true),get(\"/api/v4/\"+company.realmId+\"/resources-retail-info/\",true),get(\"/api/v1/challenges/current/\",true)]);if(!Array.isArray(buildings)||!Array.isArray(resources))throw new Error(\"The buildings or warehouse response was not an array. Check that you are logged in.\");if(!challenge)throw new Error(\"No active challenge was returned. Make sure you are inside the Challenge Realm before running this bookmarklet.\");snapshot={source:\"SIMCO_CHALLENGE_BOOKMARKLET\",syncedAt:new Date().toISOString(),realm:company.realmId,cash:company.money,adminOverhead:company.administrationOverhead||0,temporals:auth.temporals||[],buildings:buildings.map(b=>{const image=String(b.image||\"\");const tier=image.match(/tier[_-]?0*(\\d+)/i);const level=Number(tier?tier[1]:(b.level||b.size||1));return{...b,kind:b.kind,size:level,level:level};}),warehouse:resources.reduce((o,x)=>{o[x.kind]=(o[x.kind]||0)+Number(x.amount||0);return o;},{}),marketPrices:(Array.isArray(ticker)?ticker:[]).reduce((o,x)=>{o[x.kind]=Number(x.price);return o;},{}),retailInfo:Array.isArray(retailInfo)?retailInfo:[],challenge:challenge};receiver.location.href=APP_URL+\"#bookmark-import\";sendSnapshot();setTimeout(()=>{if(!sent&&!receiver.closed){alert(\"The snapshot was collected, but SIMCOMPASS did not complete the handoff. Keep both tabs open and try again.\");}},12000);}catch(err){try{receiver.close();}catch(_){}window.removeEventListener(\"message\",onMessage);alert(\"SIMCOMPASS sync failed: \"+err.message);}})();})();";
+const BOOKMARKLET_CODE = "javascript:(()=>{const APP_URL=\"https://darubotol.github.io/SIMCO-CHALLENGE-OPTIMISER/\";const APP_ORIGIN=new URL(APP_URL).origin;const receiver=window.open(\"about:blank\",\"_blank\");if(!receiver){alert(\"SIMCO CHALLENGE LAB could not open a new tab. Allow pop-ups for Sim Companies and click the bookmarklet again.\");return;}let snapshot=null,ready=false,sent=false;const sendSnapshot=()=>{if(!ready||!snapshot||sent||receiver.closed)return;receiver.postMessage({type:\"SIMCO_CHALLENGE_SNAPSHOT\",snapshot},APP_ORIGIN);sent=true;};const onMessage=e=>{if(e.origin!==APP_ORIGIN||e.source!==receiver||!e.data)return;if(e.data.type===\"SIMCO_IMPORT_READY\"){ready=true;sendSnapshot();}if(e.data.type===\"SIMCO_IMPORT_ACK\"){window.removeEventListener(\"message\",onMessage);alert(\"SIMCO CHALLENGE LAB received your Challenge Realm snapshot.\");}};window.addEventListener(\"message\",onMessage);(async()=>{try{const get=async(path,optional=false)=>{const res=await fetch(path,{credentials:\"same-origin\"});if(!res.ok){if(optional)return null;throw new Error(path+\" returned HTTP \"+res.status);}return res.json();};const auth=await get(\"/api/v3/companies/auth-data/\");const company=auth&&auth.authCompany;if(!company||!company.companyId||!company.realmId)throw new Error(\"Could not identify the active company and realm. Open Sim Companies and select your Challenge Realm company.\");const [resources,ticker,retailInfo,challenge]=await Promise.all([get(\"/api/v3/resources/\"+company.companyId+\"/\"),get(\"/api/v3/market-ticker/\"+company.realmId+\"/\",true),get(\"/api/v4/\"+company.realmId+\"/resources-retail-info/\",true),get(\"/api/v1/challenges/current/\",true)]);if(!Array.isArray(resources))throw new Error(\"The warehouse response was not an array. Check that you are logged in.\");const buildings=[];if(!challenge)throw new Error(\"No active challenge was returned. Make sure you are inside the Challenge Realm before running this bookmarklet.\");snapshot={source:\"SIMCO_CHALLENGE_BOOKMARKLET\",syncedAt:new Date().toISOString(),realm:company.realmId,cash:company.money,adminOverhead:company.administrationOverhead||0,temporals:auth.temporals||[],buildings:buildings.map(b=>{const image=String(b.image||\"\");const tier=image.match(/tier[_-]?0*(\\d+)/i);const level=Number(tier?tier[1]:(b.level||b.size||1));return{...b,kind:b.kind,size:level,level:level};}),warehouse:resources.reduce((o,x)=>{o[x.kind]=(o[x.kind]||0)+Number(x.amount||0);return o;},{}),marketPrices:(Array.isArray(ticker)?ticker:[]).reduce((o,x)=>{o[x.kind]=Number(x.price);return o;},{}),retailInfo:Array.isArray(retailInfo)?retailInfo:[],challenge:challenge};receiver.location.href=APP_URL+\"#bookmark-import\";sendSnapshot();setTimeout(()=>{if(!sent&&!receiver.closed){alert(\"The snapshot was collected, but SIMCO CHALLENGE LAB did not complete the handoff. Keep both tabs open and try again.\");}},12000);}catch(err){try{receiver.close();}catch(_){}window.removeEventListener(\"message\",onMessage);alert(\"SIMCO CHALLENGE LAB sync failed: \"+err.message);}})();})();";
 
 let importedWarehouse = {};
 let importedSnapshot = null;
@@ -122,10 +122,7 @@ function importSnapshotData(snap, source = "manual") {
   if (!snap.warehouse || typeof snap.warehouse !== "object" || Array.isArray(snap.warehouse)) {
     throw new Error("Snapshot is missing its warehouse inventory.");
   }
-  if (!Array.isArray(snap.buildings)) {
-    throw new Error("Snapshot is missing its building list.");
-  }
-
+  
   importedSnapshot = snap;
   importedWarehouse = snap.warehouse;
   importedTemporals = snap.temporals || [];
@@ -137,7 +134,7 @@ function importSnapshotData(snap, source = "manual") {
     document.getElementById("adminOverheadInput").value = Math.round(Number(snap.adminOverhead) * 100);
   }
 
-  startingBuildings = snap.buildings
+  startingBuildings = (Array.isArray(snap.buildings) ? snap.buildings : [])
     .filter((building) => building && building.kind)
     .map((building) => {
       const image = String(building.image || "");
@@ -157,7 +154,7 @@ function importSnapshotData(snap, source = "manual") {
   if (badge) {
     badge.classList.remove("hidden");
     const date = snap.syncedAt ? new Date(snap.syncedAt) : new Date();
-    badge.textContent = "SNAPSHOT · " + date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    badge.textContent = (startingBuildings.length ? "SNAPSHOT · " : "SNAPSHOT · ADD BUILDINGS · ") + date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     badge.title = "Imported from Challenge Realm · " + (snap.syncedAt || "timestamp unavailable");
   }
 
@@ -180,7 +177,7 @@ function installBookmarkReceiver() {
       }
       importSnapshotData(snap, "bookmarklet");
       window.opener.postMessage({ type: "SIMCO_IMPORT_ACK" }, event.origin);
-      alert("Challenge Realm snapshot imported successfully. The optimiser has refreshed using your captured company data.");
+      alert(startingBuildings.length ? "Challenge Realm data imported successfully." : "Inventory and challenge data imported. The buildings API is unavailable, so add your current buildings and levels in Starting Buildings before relying on the optimisation result.");
       history.replaceState(null, "", window.location.pathname + window.location.search);
     } catch (error) {
       window.opener.postMessage({ type: "SIMCO_IMPORT_ERROR", message: error.message }, event.origin);
