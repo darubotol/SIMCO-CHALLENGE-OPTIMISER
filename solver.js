@@ -298,4 +298,3 @@ class SimCoSpeedrunSolver {
     return {goalType:"cash",targetCash,startingCash,realmSpeed,cuPrice,retailOptions,topRetail,affordableStores,totalHourlyProfit,retailBridgeHours,finalTotalHours:retailBridgeHours,netCapex:affordableStores*costPerL2Store,cashDeficit:0,bestLayout:{numBuildings:affordableStores,targetLevel:2,totalHours:retailBridgeHours},bomDecisions:[],demolishList:[],executionPlan:[{phase:"Retail",title:"Build and operate retail stores",description:"Build "+affordableStores+" store(s), stock "+topRetail.productName+", and maintain the recommended price to generate estimated net cash per hour."}]};
   }
 }
-}
