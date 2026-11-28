@@ -239,11 +239,12 @@ function setupEventListeners() {
   });
 
   document.getElementById("addStartBuildingBtn").addEventListener("click", () => {
-    startingBuildings.push({ kind: "1", size: 1 });
+    startingBuildings.push({ kind: "1", size: 1, count: 1 });
     renderStartingBuildings();
   });
 
   document.getElementById("runOptimizerBtn").addEventListener("click", () => runOptimization());
+  document.getElementById("maxSlotsInput").addEventListener("input", updateBuildingSlotPreview);
 
   document.getElementById("saveChallengeRecordBtn").addEventListener("click", saveChallengeRecord);
   document.getElementById("exportChallengeArchiveBtn").addEventListener("click", exportChallengeArchive);
@@ -267,47 +268,40 @@ function setupEventListeners() {
 }
 
 function renderStartingBuildings() {
-  const container = document.getElementById("startingBuildingsList");
-  container.innerHTML = "";
-  startingBuildings.forEach((b, idx) => {
-    const row = document.createElement("div");
-    row.className = "flex items-center gap-2 bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-1.5";
-
-    const bSelect = document.createElement("select");
-    bSelect.className = "flex-1 bg-transparent text-xs text-white focus:outline-none";
-    if (encyclopediaData) {
-      encyclopediaData.buildings.forEach((bld) => {
-        const opt = document.createElement("option");
-        opt.value = bld.dbLetter;
-        opt.textContent = bld.name;
-        opt.className = "bg-slate-900";
-        if (bld.dbLetter === b.kind) opt.selected = true;
-        bSelect.appendChild(opt);
-      });
-    } else {
-      bSelect.innerHTML = `<option value="${b.kind}">Building [${b.kind}]</option>`;
-    }
-    bSelect.addEventListener("change", (e) => (startingBuildings.at(idx).kind = e.target.value));
-
-    const lvlInput = document.createElement("input");
-    lvlInput.type = "number";
-    lvlInput.min = 1;
-    lvlInput.max = 20;
-    lvlInput.value = b.size;
-    lvlInput.className = "w-14 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-center text-sky-400";
-    lvlInput.addEventListener("change", (e) => (startingBuildings.at(idx).size = Number(e.target.value)));
-
-    const delBtn = document.createElement("button");
-    delBtn.textContent = "×";
-    delBtn.className = "text-rose-400 hover:text-rose-300 font-bold px-1.5 cursor-pointer";
-    delBtn.addEventListener("click", () => {
-      startingBuildings.splice(idx, 1);
-      renderStartingBuildings();
+  const container=document.getElementById("startingBuildingsList");
+  container.innerHTML="";
+  startingBuildings.forEach((b,idx)=>{
+    const row=document.createElement("div");
+    row.className="flex items-center gap-2 bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-1.5";
+    const select=document.createElement("select");
+    select.className="flex-1 min-w-0 bg-transparent text-xs text-white focus:outline-none";
+    if(encyclopediaData) encyclopediaData.buildings.forEach((meta)=>{
+      const opt=document.createElement("option"); opt.value=meta.dbLetter; opt.textContent=meta.name; opt.className="bg-slate-900";
+      if(String(meta.dbLetter)===String(b.kind)) opt.selected=true;
+      select.appendChild(opt);
     });
-
-    row.append(bSelect, lvlInput, delBtn);
-    container.appendChild(row);
+    else select.innerHTML=`<option value="${b.kind}">Building [${b.kind}]</option>`;
+    select.addEventListener("change",e=>{startingBuildings[idx].kind=e.target.value;});
+    const level=document.createElement("input");
+    level.type="number"; level.min=1; level.max=20; level.value=Number(b.level||b.size)||1; level.title="Building level"; level.setAttribute("aria-label","Building level");
+    level.className="w-14 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-center text-sky-400";
+    level.addEventListener("change",e=>{startingBuildings[idx].size=Math.max(1,Number(e.target.value)||1);startingBuildings[idx].level=startingBuildings[idx].size;updateBuildingSlotPreview();});
+    const qty=document.createElement("input");
+    qty.type="number"; qty.min=1; qty.max=100; qty.value=Math.max(1,Number(b.count)||1); qty.title="Quantity"; qty.setAttribute("aria-label","Building quantity");
+    qty.className="w-12 bg-slate-950 border border-slate-700 rounded-lg px-1 py-1 text-xs font-mono text-center text-emerald-300";
+    qty.addEventListener("change",e=>{startingBuildings[idx].count=Math.max(1,Number(e.target.value)||1);updateBuildingSlotPreview();});
+    const del=document.createElement("button"); del.textContent="×"; del.title="Remove building"; del.className="text-rose-400 hover:text-rose-300 font-bold px-1.5 cursor-pointer";
+    del.addEventListener("click",()=>{startingBuildings.splice(idx,1);renderStartingBuildings();});
+    row.append(select,level,qty,del); container.appendChild(row);
   });
+  updateBuildingSlotPreview();
+}
+
+function updateBuildingSlotPreview() {
+  const used=startingBuildings.reduce((sum,b)=>sum+Math.max(1,Number(b.size||b.level)||1)*Math.max(1,Number(b.count)||1),0);
+  const max=Math.max(1,Number(document.getElementById("maxSlotsInput")?.value)||1);
+  const el=document.getElementById("buildingSlotSummary");
+  if(el){el.textContent="Building slots used: "+used+" / "+max+" · Available: "+Math.max(0,max-used)+" · Each level consumes one slot.";el.className="mini-note "+(used>max?"text-rose-300":"text-emerald-300");}
 }
 
 function formatDuration(hours) {
@@ -374,7 +368,7 @@ function updateKPIs(res) {
 
   if (res.goalType === "produce") {
     document.getElementById("kpiBottleneck").textContent = `${res.bestLayout.numBuildings}x ${res.rootBuilding.name} (L${res.bestLayout.targetLevel})`;
-    document.getElementById("kpiSlotsUsed").textContent = `Map Slots Used: ${(res.occupiedSlots || 0) + (res.bestLayout.addedBuildings || 0)} / ${res.maxSlots}`;
+    document.getElementById("kpiSlotsUsed").textContent = `Map Slots Used: ${res.slotsAfterPlan ?? res.occupiedSlots ?? 0} / ${res.maxSlots} (levels count as slots)`;
   } else {
     document.getElementById("kpiBottleneck").textContent = `${res.affordableStores}x ${res.topRetail.storeName}`;
     document.getElementById("kpiSlotsUsed").textContent = `Map Slots Used: ${res.affordableStores} / ${res.maxSlots}`;
@@ -395,8 +389,9 @@ function renderTimelineTab(res) {
     const color = colors[index % colors.length];
     return '<div class="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-2"><span class="inline-block text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-md bg-' + color + '-500/10 text-' + color + '-400 border border-' + color + '-500/30">STEP ' + (index + 1) + ' · ' + step.phase + '</span><h3 class="text-base font-bold text-white">' + step.title + '</h3><p class="text-sm text-slate-300 leading-relaxed">' + step.description + '</p></div>';
   }).join("");
+  const slotSummary = '<div class="p-3 mb-3 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-300">Starting occupancy: '+(res.occupiedSlots||0)+' / '+res.maxSlots+' slots · Demolition frees: '+(res.slotsFreed||0)+' · Planned final occupancy: '+(res.slotsAfterPlan||0)+' / '+res.maxSlots+'</div>';
   const timing = '<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4"><div class="p-3 rounded-xl bg-slate-900 border border-slate-800"><div class="text-xs text-slate-400">Construction</div><div class="text-lg font-bold text-white">' + formatDuration(res.buildHours || 0) + '</div></div><div class="p-3 rounded-xl bg-slate-900 border border-slate-800"><div class="text-xs text-slate-400">Final production</div><div class="text-lg font-bold text-white">' + formatDuration(res.productionHours || 0) + '</div></div><div class="p-3 rounded-xl bg-slate-900 border border-slate-800"><div class="text-xs text-slate-400">Intermediate production</div><div class="text-lg font-bold text-white">' + formatDuration(res.materialProductionHours || 0) + '</div></div></div>';
-  el.innerHTML = warning + timing + cards;
+  el.innerHTML = warning + slotSummary + timing + cards;
 }
 
 function renderBomTab(res) {
